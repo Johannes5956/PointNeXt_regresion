@@ -3,7 +3,7 @@ dataset:
   common:
     NAME: ForestRegression   # (forest_regression): skal være klassens navn
     data_root: data/lidar/lidarraa
-    test_area: 5  # måske fjernes
+    # test_area: 5  # FJERNET af Claude 10/12 (Johannes' forslag): bruges kun af S3DIS' generate_data_list/test() i main.py, som ikke kaldes længere; forest.py ignorerer den
     voxel_size: 1.0   # ÆNDRET af Claude 10/12 (0.5; S3DIS 0.04)
     max_hoejde_afvig: 2.5   # NY af Claude 10/12: kun litra med |højeste LiDAR-punkt - tabelhøjde| < 2,5 m
     max_punkter: 400000     # NY af Claude 10/12: kun litra med højst 400.000 rå punkter (før voxel)
@@ -23,46 +23,11 @@ dataset:
 
 feature_keys: x,heights   # x = rgb, intensitet (normaliseret pr. kommune), returnummer, antal returer (6) + heights (1) = 7 kanaler (se dataset/forest/forest.py)
 num_classes: 1   # Outputs af klasser, vi benytter kun et tal (vedmasse) pr. litra
-batch_size: 2   # Kan justeres på efter hvor mannge litraer der er i batchen
-val_batch_size: 2
-
-# NY af Claude 10/12: model-blok (sat ind igen kl. 18, den var forsvundet fra filen), 1:1 kopi af cfgs/s3dis/pointnext-s.yaml (godkendt af Johannes); kun radius og num_classes ændret
-model:
-  NAME: BaseSeg
-  encoder_args:
-    NAME: PointNextEncoder
-    blocks: [1, 1, 1, 1, 1]
-    strides: [1, 4, 4, 4, 4]
-    sa_layers: 2 
-    sa_use_res: True 
-    width: 32
-    in_channels: 7   # ÆNDRET af Claude 10/12 kl. 18 (S3DIS 4 = rgb + højde): rgb (3) + intensitet + returnummer + antal returer + højde
-    expansion: 4
-    radius: 2.5   # ÆNDRET af Claude 10/12 (0.1): S3DIS har radius = 2,5 x voxel (0,04 m); med voxel 1,0 m -> 2,5 m
-    nsample: 32
-    aggr_args:
-      feature_type: 'dp_fj'
-      reduction: 'max'
-    group_args:
-      NAME: 'ballquery'
-      normalize_dp: True
-    conv_args:
-      order: conv-norm-act
-    act_args:
-      act: 'relu'
-    norm_args:
-      norm: 'bn'
-  decoder_args:
-    NAME: PointNextDecoder
-  cls_args:
-    NAME: SegHead
-    num_classes: 1   # ÆNDRET af Claude 10/12 (13): ét tal pr. punkt; mainRE.py tager gennemsnittet -> ét tal pr. litra
-    in_channels: null
-    norm_args:
-      norm: 'bn'
+batch_size: 1   # ÆNDRET af Claude 10/12 (1): hele litra pr. sample (voxel_max null), og litra har forskelligt antal punkter -> 1 litra pr. batch (Johannes' valg)
+val_batch_size: 1   # ÆNDRET af Claude 10/12 (1): samme grund
 
 dataloader:
-  num_workers: 6
+  num_workers: 4
 
 datatransforms:
   train: [ChromaticAutoContrast, PointsToTensor, PointCloudScaling, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticDropGPU, ChromaticNormalize]
