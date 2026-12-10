@@ -1,5 +1,3 @@
-# Kopi af examples/classification/train.py. Ændringer er markeret med ÆNDRET eller NY (Claude 10/12):
-# mål er vedmasse (ét tal pr. litra), så accuracy er skiftet ud med RMSE/MAE/R² og tabet er MSE.
 import os, logging, csv, numpy as np, wandb
 from tqdm import tqdm
 import torch, torch.nn as nn
@@ -12,16 +10,7 @@ from openpoints.dataset import build_dataloader_from_cfg
 from openpoints.transforms import build_transforms_from_cfg
 from openpoints.optim import build_optimizer_from_cfg
 from openpoints.scheduler import build_scheduler_from_cfg
-from openpoints.loss import build_criterion_from_cfg   # ÆNDRET: var udkommenteret i classification
-from openpoints.loss.build import LOSS                 # NY
-import examples.regression.forest_dataset  # noqa: F401  NY: registrerer ForestRegression (dataset.common.NAME)
-class MSELoss(nn.MSELoss):                              # NY: openpoints har kun klassifikations-tab
-    def __init__(self, **kwargs):                       # andre nøgler fra S3DIS' criterion_args (label_smoothing) ignoreres
-        super().__init__()
-
-
-if LOSS.get('MSELoss') is None:
-    LOSS.register_module(name='MSELoss', module=MSELoss)
+# from openpoints.loss import build_criterion_from_cfg
 from openpoints.models import build_model_from_cfg
 from openpoints.models.layers import furthest_point_sample, fps
 
@@ -58,10 +47,6 @@ def print_cls_results(oa, macc, accs, epoch, cfg):
     logging.info(s)
 
 
-def print_reg_results(rmse, mae, r2, epoch, cfg):     # NY: erstatter print_cls_results (accuracy giver ikke mening for m³/ha)
-    logging.info(f'\nE@{epoch}\tRMSE: {rmse:.2f}\tMAE: {mae:.2f}\tR2: {r2:.3f}\n')
-
-
 def main(gpu, cfg, profile=False):
     if cfg.distributed:
         if cfg.mp:
@@ -88,8 +73,7 @@ def main(gpu, cfg, profile=False):
     model_size = cal_model_parm_nums(model)
     logging.info(model)
     logging.info('Number of params: %.4f M' % (model_size / 1e6))
-    criterion = build_criterion_from_cfg(cfg.criterion_args).cuda()   # ÆNDRET: var udkommenteret
-    cfg.criterion = criterion                                           # NY: bruges i train_one_epoch
+    # criterion = build_criterion_from_cfg(cfg.criterion_args).cuda()
     if cfg.model.get('in_channels', None) is None:
         cfg.model.in_channels = cfg.model.encoder_args.in_channels
 
@@ -140,21 +124,21 @@ def main(gpu, cfg, profile=False):
         if cfg.mode == 'resume':
             resume_checkpoint(cfg, model, optimizer, scheduler,
                               pretrained_path=cfg.pretrained_path)
-            rmse, mae, r2 = validate_fn(model, val_loader, cfg)                # ÆNDRET
-            print_reg_results(rmse, mae, r2, cfg.start_epoch, cfg)
+            macc, oa, accs, cm = validate_fn(model, val_loader, cfg)
+            print_cls_results(oa, macc, accs, cfg.start_epoch, cfg)
         else:
             if cfg.mode == 'test':
                 # test mode
                 epoch, best_val = load_checkpoint(
                     model, pretrained_path=cfg.pretrained_path)
-                rmse, mae, r2 = validate_fn(model, test_loader, cfg)           # ÆNDRET
-                print_reg_results(rmse, mae, r2, epoch, cfg)
+                macc, oa, accs, cm = validate_fn(model, test_loader, cfg)
+                print_cls_results(oa, macc, accs, epoch, cfg)
                 return True
             elif cfg.mode == 'val':
                 # validation mode
                 epoch, best_val = load_checkpoint(model, cfg.pretrained_path)
-                rmse, mae, r2 = validate_fn(model, val_loader, cfg)            # ÆNDRET
-                print_reg_results(rmse, mae, r2, epoch, cfg)
+                macc, oa, accs, cm = validate_fn(model, val_loader, cfg)
+                print_cls_results(oa, macc, accs, epoch, cfg)
                 return True
             elif cfg.mode == 'finetune':
                 # finetune the whole model
@@ -180,40 +164,38 @@ def main(gpu, cfg, profile=False):
     logging.info(f"length of training dataset: {len(train_loader.dataset)}")
 
     # ===> start training
-    # ÆNDRET: bedste model = laveste val-RMSE (i classification: højeste OA)
-    val_rmse, val_mae, val_r2, best_val, r2_when_best, best_epoch = float('inf'), 0., 0., float('inf'), 0., 0
+    val_macc, val_oa, val_accs, best_val, macc_when_best, best_epoch = 0., 0., [], 0., 0., 0
     model.zero_grad()
     for epoch in range(cfg.start_epoch, cfg.epochs + 1):
         if cfg.distributed:
             train_loader.sampler.set_epoch(epoch)
         if hasattr(train_loader.dataset, 'epoch'):
             train_loader.dataset.epoch = epoch - 1
-        train_loss, train_rmse = \
+        train_loss, train_macc, train_oa, _, _ = \
             train_one_epoch(model, train_loader,
-                            optimizer, scheduler, epoch, cfg)                  # ÆNDRET
+                            optimizer, scheduler, epoch, cfg)
 
         is_best = False
         if epoch % cfg.val_freq == 0:
-            val_rmse, val_mae, val_r2 = validate_fn(
-                model, val_loader, cfg)                                        # ÆNDRET
-            is_best = val_rmse < best_val                                      # ÆNDRET: lavere er bedre
+            val_macc, val_oa, val_accs, val_cm = validate_fn(
+                model, val_loader, cfg)
+            is_best = val_oa > best_val
             if is_best:
-                best_val = val_rmse
-                r2_when_best = val_r2
+                best_val = val_oa
+                macc_when_best = val_macc
                 best_epoch = epoch
                 logging.info(f'Find a better ckpt @E{epoch}')
-                print_reg_results(val_rmse, val_mae, val_r2, epoch, cfg)
+                print_cls_results(val_oa, val_macc, val_accs, epoch, cfg)
 
         lr = optimizer.param_groups[0]['lr']
         logging.info(f'Epoch {epoch} LR {lr:.6f} '
-                     f'train_rmse {train_rmse:.2f}, val_rmse {val_rmse:.2f}, best val rmse {best_val:.2f}')   # ÆNDRET
+                     f'train_oa {train_oa:.2f}, val_oa {val_oa:.2f}, best val oa {best_val:.2f}')
         if writer is not None:
             writer.add_scalar('train_loss', train_loss, epoch)
-            writer.add_scalar('train_rmse', train_rmse, epoch)                # ÆNDRET
+            writer.add_scalar('train_oa', train_macc, epoch)
             writer.add_scalar('lr', lr, epoch)
-            writer.add_scalar('val_rmse', val_rmse, epoch)                    # ÆNDRET
-            writer.add_scalar('val_mae', val_mae, epoch)                      # ÆNDRET
-            writer.add_scalar('r2_when_best', r2_when_best, epoch)            # ÆNDRET
+            writer.add_scalar('val_oa', val_oa, epoch)
+            writer.add_scalar('mAcc_when_best', macc_when_best, epoch)
             writer.add_scalar('best_val', best_val, epoch)
             writer.add_scalar('epoch', epoch, epoch)
 
@@ -225,20 +207,20 @@ def main(gpu, cfg, profile=False):
                             is_best=is_best
                             )
     # test the last epoch
-    test_rmse, test_mae, test_r2 = validate(model, test_loader, cfg)          # ÆNDRET
-    print_reg_results(test_rmse, test_mae, test_r2, best_epoch, cfg)
+    test_macc, test_oa, test_accs, test_cm = validate(model, test_loader, cfg)
+    print_cls_results(test_oa, test_macc, test_accs, best_epoch, cfg)
     if writer is not None:
-        writer.add_scalar('test_rmse', test_rmse, epoch)
-        writer.add_scalar('test_r2', test_r2, epoch)
+        writer.add_scalar('test_oa', test_oa, epoch)
+        writer.add_scalar('test_macc', test_macc, epoch)
 
     # test the best validataion model
     best_epoch, _ = load_checkpoint(model, pretrained_path=os.path.join(
         cfg.ckpt_dir, f'{cfg.run_name}_ckpt_best.pth'))
-    test_rmse, test_mae, test_r2 = validate(model, test_loader, cfg)          # ÆNDRET
+    test_macc, test_oa, test_accs, test_cm = validate(model, test_loader, cfg)
     if writer is not None:
-        writer.add_scalar('test_rmse', test_rmse, best_epoch)
-        writer.add_scalar('test_r2', test_r2, best_epoch)
-    print_reg_results(test_rmse, test_mae, test_r2, best_epoch, cfg)
+        writer.add_scalar('test_oa', test_oa, best_epoch)
+        writer.add_scalar('test_macc', test_macc, best_epoch)
+    print_cls_results(test_oa, test_macc, test_accs, best_epoch, cfg)
 
     if writer is not None:
         writer.close()
@@ -246,7 +228,7 @@ def main(gpu, cfg, profile=False):
 
 def train_one_epoch(model, train_loader, optimizer, scheduler, epoch, cfg):
     loss_meter = AverageMeter()
-    se_sum, n_sum = 0., 0                                    # ÆNDRET: erstatter ConfusionMatrix
+    cm = ConfusionMatrix(num_classes=cfg.num_classes)
     npoints = cfg.num_points
 
     model.train()  # set model to training mode
@@ -283,9 +265,7 @@ def train_one_epoch(model, train_loader, optimizer, scheduler, epoch, cfg):
 
         data['pos'] = points[:, :, :3].contiguous()
         data['x'] = points[:, :, :cfg.model.in_channels].transpose(1, 2).contiguous()
-        # ÆNDRET: BaseCls.get_logits_loss laver target om til heltal (gt.long()); derfor model + criterion direkte
-        logits = model(data)
-        loss = cfg.criterion(logits, target)
+        logits, loss = model.get_logits_loss(data, target) if not hasattr(model, 'module') else model.module.get_logits_loss(data, target)
         loss.backward()
 
         # optimize
@@ -299,20 +279,20 @@ def train_one_epoch(model, train_loader, optimizer, scheduler, epoch, cfg):
             if not cfg.sched_on_epoch:
                 scheduler.step(epoch)
 
-        # ÆNDRET: kvadreret fejl i stedet for confusion matrix
-        se_sum += torch.sum((logits.detach() - target) ** 2).item()
-        n_sum += target.numel()
+        # update confusion matrix
+        cm.update(logits.argmax(dim=1), target)
         loss_meter.update(loss.item())
         if idx % cfg.print_freq == 0:
             pbar.set_description(f"Train Epoch [{epoch}/{cfg.epochs}] "
-                                 f"Loss {loss_meter.val:.3f} RMSE {np.sqrt(se_sum / max(n_sum, 1)):.2f}")
-    return loss_meter.avg, np.sqrt(se_sum / max(n_sum, 1))
+                                 f"Loss {loss_meter.val:.3f} Acc {cm.overall_accuray:.2f}")
+    macc, overallacc, accs = cm.all_acc()
+    return loss_meter.avg, macc, overallacc, accs, cm
 
 
 @torch.no_grad()
 def validate(model, val_loader, cfg):
     model.eval()  # set model to eval mode
-    preds, targets = [], []                                   # ÆNDRET: erstatter ConfusionMatrix
+    cm = ConfusionMatrix(num_classes=cfg.num_classes)
     npoints = cfg.num_points
     pbar = tqdm(enumerate(val_loader), total=val_loader.__len__())
     for idx, data in pbar:
@@ -324,11 +304,10 @@ def validate(model, val_loader, cfg):
         data['pos'] = points[:, :, :3].contiguous()
         data['x'] = points[:, :, :cfg.model.in_channels].transpose(1, 2).contiguous()
         logits = model(data)
-        preds.append(logits.flatten()), targets.append(target.flatten())     # ÆNDRET
+        cm.update(logits.argmax(dim=1), target)
 
-    # ÆNDRET: RMSE, MAE og R² i stedet for accuracy (kun én GPU)
-    p, t = torch.cat(preds), torch.cat(targets)
-    rmse = torch.sqrt(torch.mean((p - t) ** 2)).item()
-    mae = torch.mean(torch.abs(p - t)).item()
-    r2 = 1 - torch.sum((p - t) ** 2).item() / max(torch.sum((t - t.mean()) ** 2).item(), 1e-12)
-    return rmse, mae, r2
+    tp, count = cm.tp, cm.count
+    if cfg.distributed:
+        dist.all_reduce(tp), dist.all_reduce(count)
+    macc, overallacc, accs = cm.cal_acc(tp, count)
+    return macc, overallacc, accs, cm

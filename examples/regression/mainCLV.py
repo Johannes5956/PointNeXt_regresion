@@ -2,7 +2,7 @@
 import __init__
 import os, argparse, yaml, numpy as np
 from torch import multiprocessing as mp
-from examples.regression.train import main as train   # ÆNDRET (Claude 10/12): var examples.classification.train
+from examples.regression.trainCO import main as train   # ÆNDRET (Claude 10/12): var examples.classification.train
 from examples.classification.pretrain import main as pretrain
 from openpoints.utils import EasyConfig, dist_utils, find_free_port, generate_exp_directory, resume_exp_directory, Wandb
 

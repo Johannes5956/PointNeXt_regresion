@@ -1,15 +1,15 @@
 # data augmentation
 dataset:
   common:
-    NAME: ForestRegression   # ÆNDRET af Claude 10/12 (forest_regression): skal være klassens navn
+    NAME: ForestRegression   # (forest_regression): skal være klassens navn
     data_root: data/lidar/lidarraa
-    test_area: 5
+    test_area: 5  # måske fjernes
     voxel_size: 1.0   # ÆNDRET af Claude 10/12 (0.5; S3DIS 0.04)
     max_hoejde_afvig: 2.5   # NY af Claude 10/12: kun litra med |højeste LiDAR-punkt - tabelhøjde| < 2,5 m
     max_punkter: 400000     # NY af Claude 10/12: kun litra med højst 400.000 rå punkter (før voxel)
   train:
     split: train
-    voxel_max: 24000
+    voxel_max: null  # var før 24000 kan justeres på
     loop: 30  # here, the training has been looped 30 times. therefore, the training epochs do not need much.
     presample: False
   val:
@@ -22,9 +22,9 @@ dataset:
     presample: False 
 
 feature_keys: x,heights
-num_classes: 13
-batch_size: 2   # ÆNDRET af Claude 10/12 (32)
-val_batch_size: 1
+num_classes: 1   # Outputs af klasser, vi benytter kun et tal (vedmasse) pr. litra
+batch_size: 2   # Kan justeres på efter hvor mannge litraer der er i batchen
+val_batch_size: 2
 
 dataloader:
   num_workers: 6
@@ -46,7 +46,7 @@ datatransforms:
 # ---------------------------------------------------------------------------- #
 val_fn: validate
 ignore_index: null 
-epochs: 100
+epochs: 50 # mindre epochs og flere loops
 
 cls_weighed_loss: False
 
