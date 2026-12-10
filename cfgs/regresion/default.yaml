@@ -30,13 +30,13 @@ dataloader:
   num_workers: 4
 
 datatransforms:
-  train: [ChromaticAutoContrast, PointsToTensor, PointCloudScaling, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticDropGPU, ChromaticNormalize]
+  train: [ChromaticAutoContrast, PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticDropGPU, ChromaticNormalize]   # ÆNDRET af Claude 10/12 (PointCloudScaling fjernet, Johannes): skalering ændrer træernes størrelse, men vedmassen er den samme
   val: [PointsToTensor, PointCloudXYZAlign, ChromaticNormalize]
   vote: [ChromaticDropGPU]
   kwargs:
     color_drop: 0.2
     gravity_dim: 2
-    scale: [0.9, 1.1]
+    scale: [0.9, 1.1]   # bruges ikke længere (PointCloudScaling er fjernet)
     angle: [0, 0, 1]
     jitter_sigma: 0.005
     jitter_clip: 0.02
