@@ -1,4 +1,4 @@
-# Kopi af openpoints/dataset/s3dis/s3dis.py (PointNeXt), tilpasset vedmasse pr. litra.
+# Kopi af openpoints/dataset/s3dis/s3dis.py (PointNeXt), tilpasset vedmasse pr. litra. Flyttet 10/12 fra examples/regression/forest_dataset.py.
 # Alle ændringer er markeret med  # ÆNDRET  eller  # NY  (Claude 10/12). Resten er uændret fra S3DIS.
 #
 # Data (laves af SPLM3_projekt/src/pipeline/s10_til_pointnext.py), som S3DIS' data/S3DIS/s3disfull/raw/:
@@ -63,27 +63,36 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
             labels = labels[~(labels['afvig_max_m'].abs() >= max_hoejde_afvig)]
         if max_punkter is not None:                                              # NY
             labels = labels[labels['n_punkter'] <= max_punkter]
+        labels_train = labels[labels['split'] == 'train']                       # NY af Claude 10/12: til intensitets-normalisering
         labels = labels[labels['split'] == split]
         self.data_list = labels['fil'].tolist()
         self.targets = labels['vedmasse_m3ha'].to_numpy(np.float32)    # NY: målet pr. litra
         self.litra = labels['bevoksning_id'].tolist()                    # NY: til at finde litraen igen
+        self.kommune = labels['kommune'].tolist()                        # NY af Claude 10/12: intensitet normaliseres pr. kommune
 
-        processed_root = os.path.join(data_root, 'processed')
+        # ÆNDRET af Claude 10/12: S3DIS bruger én mappe 'processed'. Her får mappen navn efter de indstillinger,
+        # der ændrer indholdet, fx processed_afvig2.5_pkt400000_vox1.0_rgb-int-rn-nr. Findes den ikke, laves den; findes den, genbruges den.
+        # Så kan man skifte frem og tilbage i yaml-filen uden at slette noget.
+        # ÆNDRET af Claude 10/12 kl. 18: endelsen _rgb-int-rn-nr er ny (featurene er ændret), så gamle cache-filer med kun rgb ikke genbruges.
+        processed_root = os.path.join(
+            data_root, f'processed_afvig{max_hoejde_afvig}_pkt{max_punkter}_vox{voxel_size}_rgb-int-rn-nr')
+        # NY af Claude 10/12: middel og spredning af intensitet pr. kommune (kun train-litra), gemt i processed-mappen
+        self.int_stats = self._intensitet_stats(labels_train, raw_root, processed_root)
         filename = os.path.join(
-            processed_root,
-            f'forest_{split}_{voxel_size:.3f}_{str(voxel_max)}_afvig{max_hoejde_afvig}_maks{max_punkter}.pkl')   # ÆNDRET: navn
+            processed_root, f'forest_{split}_{str(voxel_max)}.pkl')
         if presample and not os.path.exists(filename):
             np.random.seed(0)
             self.data = []
-            for item in tqdm(self.data_list, desc=f'Loading Forest {split} split'):   # ÆNDRET: tekst
+            for j, item in enumerate(tqdm(self.data_list, desc=f'Loading Forest {split} split')):   # ÆNDRET: tekst; ÆNDRET af Claude 10/12 kl. 18: enumerate (j bruges til kommune)
                 data_path = os.path.join(raw_root, item + '.npy')
                 cdata = np.load(data_path).astype(np.float32)
                 cdata[:, :3] -= np.min(cdata[:, :3], 0)
+                # ÆNDRET af Claude 10/12 kl. 18 (feat = cdata[:, 3:6], kun rgb): 6 features, se _features
+                coord, feat = cdata[:, 0:3], self._features(cdata, self.kommune[j])
                 if voxel_size:
-                    coord, feat = cdata[:, 0:3], cdata[:, 3:6]           # ÆNDRET: ingen label-kolonne pr. punkt
                     uniq_idx = voxelize(coord, voxel_size)
                     coord, feat = coord[uniq_idx], feat[uniq_idx]
-                    cdata = np.hstack((coord, feat))
+                cdata = np.hstack((coord, feat))
                 self.data.append(cdata)
             npoints = np.array([len(data) for data in self.data])
             logging.info('split: %s, median npoints %.1f, avg num points %.1f, std %.1f' % (
@@ -103,29 +112,60 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
     def __getitem__(self, idx):
         data_idx = self.data_idx[idx % len(self.data_idx)]
         if self.presample:
-            coord, feat = np.split(self.data[data_idx], [3], axis=1)    # ÆNDRET: ingen label-kolonne
+            coord, feat = np.split(self.data[data_idx], [3], axis=1)    # ÆNDRET: ingen label-kolonne (feat har 6 kolonner)
         else:
             data_path = os.path.join(
                 self.raw_root, self.data_list[data_idx] + '.npy')
             cdata = np.load(data_path).astype(np.float32)
             cdata[:, :3] -= np.min(cdata[:, :3], 0)
-            coord, feat = cdata[:, :3], cdata[:, 3:6]
+            # ÆNDRET af Claude 10/12 kl. 18 (feat = cdata[:, 3:6], kun rgb): 6 features, se _features
+            coord, feat = cdata[:, :3], self._features(cdata, self.kommune[data_idx])
             dummy = np.zeros((len(coord), 1), dtype=np.float32)        # NY: crop_pc kræver en label pr. punkt
             coord, feat, _ = crop_pc(
                 coord, feat, dummy, self.split, self.voxel_size, self.voxel_max,
                 downsample=not self.presample, variable=self.variable, shuffle=self.shuffle)
         label = self.targets[data_idx:data_idx + 1]                      # ÆNDRET: vedmasse for litraen, form (1,)
-        data = {'pos': coord, 'y': label}                                # ÆNDRET: som ModelNet (classification)
+        # ÆNDRET af Claude 10/12 kl. 18: slutningen er igen som S3DIS (før: ModelNet-slutning med x = pos (+ heights)).
+        # x = rgb, intensitet, returnummer, antal returer (6). heights lægges til som i S3DIS -> 7 kanaler med feature_keys x,heights.
+        data = {'pos': coord, 'x': feat, 'y': label}
         # pre-process.
         if self.transform is not None:
             data = self.transform(data)
 
-        # ÆNDRET: slutningen er som ModelNet40Ply2048 (classification): x = pos (+ heights)
-        if 'heights' in data.keys():
-            data['x'] = torch.cat((data['pos'], data['heights']), dim=1)
-        else:
-            data['x'] = data['pos']
+        if 'heights' not in data.keys():
+            data['heights'] = torch.from_numpy(coord[:, self.gravity_dim:self.gravity_dim+1].astype(np.float32))
         return data
+
+    # NY af Claude 10/12 kl. 18: features pr. punkt ud fra en .npy-fil (kolonner x, y, z, r, g, b, intensity,
+    # return_number, number_of_returns, classification). rgb skal stå først, fordi Chromatic-trinene kun ændrer x[:, :3].
+    # classification bruges ikke.
+    def _features(self, cdata, kommune):
+        middel, spredning = self.int_stats[kommune]
+        intensitet = (cdata[:, 6:7] - middel) / spredning   # normaliseret pr. kommune (Aarhus og Holstebro er forskellige flyvninger)
+        return np.hstack((cdata[:, 3:6], intensitet, cdata[:, 7:9])).astype(np.float32)
+
+    # NY af Claude 10/12 kl. 18: middel og spredning af intensitet pr. kommune, beregnet på train-litra.
+    # Gemmes i processed-mappen; findes filen, genbruges den.
+    @staticmethod
+    def _intensitet_stats(labels_train, raw_root, processed_root):
+        sti = os.path.join(processed_root, 'intensitet_pr_kommune.csv')
+        if os.path.exists(sti):
+            tabel = pd.read_csv(sti)
+        else:
+            raekker = []
+            for kommune, gruppe in labels_train.groupby('kommune'):
+                s, s2, n = 0., 0., 0
+                for fil in tqdm(gruppe['fil'], desc=f'Intensitet {kommune}'):
+                    i = np.load(os.path.join(raw_root, fil + '.npy'), mmap_mode='r')[:, 6].astype(np.float64)
+                    s, s2, n = s + i.sum(), s2 + (i ** 2).sum(), n + len(i)
+                middel = s / n
+                spredning = max(np.sqrt(max(s2 / n - middel ** 2, 0.)), 1e-6)
+                raekker.append({'kommune': kommune, 'middel': middel, 'spredning': spredning, 'n_punkter': n})
+            tabel = pd.DataFrame(raekker)
+            os.makedirs(processed_root, exist_ok=True)
+            tabel.to_csv(sti, index=False)
+        logging.info(f'Intensitet pr. kommune (train):\n{tabel}')
+        return {r.kommune: (r.middel, r.spredning) for r in tabel.itertuples()}
 
     def __len__(self):
         return len(self.data_idx) * self.loop
