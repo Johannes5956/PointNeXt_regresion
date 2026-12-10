@@ -46,7 +46,7 @@ datatransforms:
 # ---------------------------------------------------------------------------- #
 val_fn: validate
 ignore_index: null 
-epochs: 50 # mindre epochs og flere loops
+epochs: 20 # mindre epochs og flere loops
 
 cls_weighed_loss: False
 

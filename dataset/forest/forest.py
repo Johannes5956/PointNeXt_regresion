@@ -140,7 +140,10 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
     # return_number, number_of_returns, classification). rgb skal stå først, fordi Chromatic-trinene kun ændrer x[:, :3].
     # classification bruges ikke.
     def _features(self, cdata, kommune):
-        middel, spredning = self.int_stats[kommune]
+        # ÆNDRET af Claude 10/12 kl. 23 (self.int_stats[kommune]): mangler kommunen i train, bruges tallene for alle train-litra samlet
+        if kommune not in self.int_stats:
+            logging.warning(f'Ingen train-litra fra {kommune}: intensitet normaliseres med tallene for alle train-litra')
+        middel, spredning = self.int_stats.get(kommune, self.int_stats['_alle'])
         intensitet = (cdata[:, 6:7] - middel) / spredning   # normaliseret pr. kommune (Aarhus og Holstebro er forskellige flyvninger)
         return np.hstack((cdata[:, 3:6], intensitet, cdata[:, 7:9])).astype(np.float32)
 
@@ -165,7 +168,13 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
             os.makedirs(processed_root, exist_ok=True)
             tabel.to_csv(sti, index=False)
         logging.info(f'Intensitet pr. kommune (train):\n{tabel}')
-        return {r.kommune: (r.middel, r.spredning) for r in tabel.itertuples()}
+        stats = {r.kommune: (r.middel, r.spredning) for r in tabel.itertuples()}
+        # NY af Claude 10/12 kl. 23: samlet middel og spredning for alle train-litra (bruges, hvis en kommune mangler i train)
+        n = tabel['n_punkter'].sum()
+        middel = (tabel['n_punkter'] * tabel['middel']).sum() / n
+        varians = (tabel['n_punkter'] * (tabel['spredning'] ** 2 + tabel['middel'] ** 2)).sum() / n - middel ** 2
+        stats['_alle'] = (middel, max(np.sqrt(max(varians, 0.)), 1e-6))
+        return stats
 
     def __len__(self):
         return len(self.data_idx) * self.loop

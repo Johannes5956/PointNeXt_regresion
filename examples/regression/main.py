@@ -7,11 +7,20 @@ if you only wana use 1 GPU, set `CUDA_VISIBLE_DEVICES` accordingly
 import __init__
 import dataset  # NY af Claude 10/12 (punkt 1): registrerer ForestRegression (dataset/forest/forest.py), så NAME i yaml kan findes
 import argparse, yaml, os, logging, numpy as np, csv, wandb, glob
+import shutil  # NY af Claude 10/12: til kopi af cfg (erstatter 'cp')
+import json  # NY af Claude 10/12 (standardisering): gemmer middel/spredning i run-mappen
 from tqdm import tqdm
 import torch, torch.nn as nn
 from torch import distributed as dist, multiprocessing as mp
 from torch.utils.tensorboard import SummaryWriter
-from torch_scatter import scatter
+# from torch_scatter import scatter  # ÆNDRET af Claude 10/12: torch-scatter kan ikke bygges med torch 2.11 på Windows.
+# NY af Claude 10/12: ren torch-udgave af torch_scatter.scatter (kun dim=0, som her). Bruges kun i S3DIS' validate_sphere/test,
+# som regressionen ikke kalder; står her, så de funktioner stadig virker.
+def scatter(src, index, dim=0, reduce='mean'):
+    assert dim == 0
+    shape = (int(index.max()) + 1,) + tuple(src.shape[1:])
+    idx = index.view(-1, *([1] * (src.dim() - 1))).expand_as(src)
+    return torch.zeros(shape, dtype=src.dtype, device=src.device).scatter_reduce(0, idx, src, reduce=reduce, include_self=False)
 from openpoints.utils import set_random_seed, save_checkpoint, load_checkpoint, resume_checkpoint, setup_logger_dist, \
     cal_model_parm_nums, Wandb, generate_exp_directory, resume_exp_directory, EasyConfig, dist_utils, find_free_port, load_checkpoint_inv
 from openpoints.utils import AverageMeter, ConfusionMatrix, get_mious
@@ -35,6 +44,21 @@ class MSELoss(nn.MSELoss):
 
 
 # NY af Claude 10/12 (punkt 2/3): MSE, RMSE, MAE og R² ud fra alle litra i en epoke (erstatter ConfusionMatrix/miou).
+# NY af Claude 10/12 (standardisering): modellen lærer z = (vedmasse - middel) / spredning i stedet for m³/ha.
+# Middel og spredning regnes KUN fra train-litra og gemmes i run-mappen og i checkpointet,
+# så val/test (og senere vis_results) kan regne tilbage: vedmasse = z * spredning + middel.
+def vedmasse_standardisering(cfg, train_targets=None):
+    if train_targets is not None:
+        t = np.asarray(train_targets, dtype=np.float64)
+        cfg.target_mean, cfg.target_std = float(t.mean()), float(t.std())
+        with open(os.path.join(cfg.run_dir, 'vedmasse_standardisering.json'), 'w', encoding='UTF8') as f:
+            json.dump({'middel_m3ha': cfg.target_mean, 'spredning_m3ha': cfg.target_std, 'n_train': int(len(t))}, f, indent=2)
+    else:  # val/test-mode: tallene hentes fra det checkpoint, modellen blev trænet med
+        ckpt = torch.load(cfg.pretrained_path, map_location='cpu', weights_only=False)
+        cfg.target_mean, cfg.target_std = float(ckpt['target_mean']), float(ckpt['target_std'])
+    logging.info(f'Vedmasse standardiseres: middel {cfg.target_mean:.2f}, spredning {cfg.target_std:.2f} m3/ha (fra train)')
+
+
 def regression_metrics(preds, targets):
     preds, targets = torch.cat(preds).float(), torch.cat(targets).float()
     err = preds - targets
@@ -203,6 +227,8 @@ def main(gpu, cfg):
         if cfg.mode == 'resume':
             resume_checkpoint(cfg, model, optimizer, scheduler, pretrained_path=cfg.pretrained_path)
         else:
+            if cfg.mode in ['val', 'test']:  # NY af Claude 10/12 (standardisering)
+                vedmasse_standardisering(cfg)  # NY af Claude 10/12 (standardisering): middel/spredning fra checkpointet
             if cfg.mode == 'val':
                 best_epoch, best_val = load_checkpoint(model, pretrained_path=cfg.pretrained_path)
                 # ÆNDRET af Claude 10/12 (punkt 5) (val_miou, val_macc, val_oa, val_ious, val_accs = validate_fn(..., epoch=epoch) + log af oa/macc/miou)
@@ -247,6 +273,7 @@ def main(gpu, cfg):
                                              distributed=cfg.distributed,
                                              )
     logging.info(f"length of training dataset: {len(train_loader.dataset)}")
+    vedmasse_standardisering(cfg, train_loader.dataset.targets)  # NY af Claude 10/12 (standardisering): kun train-litra
 
     cfg.criterion_args.weight = None
     if cfg.get('cls_weighed_loss', False):
@@ -312,7 +339,9 @@ def main(gpu, cfg):
             scheduler.step(epoch)
         if cfg.rank == 0:
             save_checkpoint(cfg, model, epoch, optimizer, scheduler,
-                            additioanl_dict={'best_val': best_val},
+                            # ÆNDRET af Claude 10/12 (standardisering) ({'best_val': best_val}): + middel/spredning
+                            additioanl_dict={'best_val': best_val,
+                                             'target_mean': cfg.target_mean, 'target_std': cfg.target_std},
                             is_best=is_best
                             )
             is_best = False
@@ -344,6 +373,15 @@ def main(gpu, cfg):
             writer.add_scalar('test_r2', test_r2, epoch)
         write_predictions_csv(test_loader.dataset, test_preds, test_targets, cfg.csv_path)  # NY af Claude 10/12 (punkt 6)
         logging.info(f'save results in {cfg.csv_path}')
+        # NY af Claude 11/12 (figurer): rapportfigurer og nøgletal i <run-mappe>/figurer/ (loggen bliver som før).
+        # Fejler figurerne, stopper kørslen ikke; de kan laves bagefter med python examples/regression/vis_results.py
+        try:
+            if writer is not None:
+                writer.flush()  # så tensorboard-filen har alle epoker, når figurerne læser den
+            from vis_results import lav_figurer
+            lav_figurer(cfg.run_dir, cfg.dataset.common.data_root)
+        except Exception as e:
+            logging.warning(f'Figurerne kunne ikke laves: {e}')
         if cfg.use_voting:
             load_checkpoint(model, pretrained_path=os.path.join(cfg.ckpt_dir, f'{cfg.run_name}_ckpt_best.pth'))
             set_random_seed(cfg.seed)
@@ -391,8 +429,10 @@ def train_one_epoch(model, train_loader, criterion, optimizer, scheduler, scaler
         with torch.cuda.amp.autocast(enabled=cfg.use_amp):
             logits = model(data)
             logits = logits.mean(dim=-1).squeeze(-1)  # NY af Claude 10/12 (punkt 2): gennemsnit over punkterne [B, 1, N] -> [B]
-            loss = criterion(logits, target) if 'mask' not in cfg.criterion_args.NAME.lower() \
-                else criterion(logits, target, data['mask'])
+            target_z = (target - cfg.target_mean) / cfg.target_std  # NY af Claude 10/12 (standardisering): målet i z
+            # ÆNDRET af Claude 10/12 (standardisering) (criterion(logits, target)): loss regnes på z
+            loss = criterion(logits, target_z) if 'mask' not in cfg.criterion_args.NAME.lower() \
+                else criterion(logits, target_z, data['mask'])
 
         if cfg.use_amp:
             scaler.scale(loss).backward()
@@ -418,7 +458,8 @@ def train_one_epoch(model, train_loader, criterion, optimizer, scheduler, scaler
             
         # update confusion matrix
         # cm.update(logits.argmax(dim=1), target)  # ÆNDRET af Claude 10/12 (punkt 2): ingen argmax/klasser
-        preds.append(logits.detach().float())  # NY af Claude 10/12 (punkt 2)
+        # ÆNDRET af Claude 10/12 (standardisering) (logits.detach().float()): tilbage til m³/ha før metrics
+        preds.append(logits.detach().float() * cfg.target_std + cfg.target_mean)  # NY af Claude 10/12 (punkt 2)
         targets.append(target.detach())          # NY af Claude 10/12 (punkt 2)
         loss_meter.update(loss.item())
 
@@ -448,7 +489,8 @@ def validate(model, val_loader, cfg, num_votes=1, data_transform=None, epoch=-1,
         logits = model(data)
         logits = logits.mean(dim=-1).squeeze(-1)  # NY af Claude 10/12 (punkt 3): gennemsnit over punkterne [B, 1, N] -> [B]
         # ÆNDRET af Claude 10/12 (punkt 3): S3DIS opdaterer her ConfusionMatrix med logits.argmax (evt. med mask)
-        preds.append(logits.float())
+        # ÆNDRET af Claude 10/12 (standardisering) (logits.float()): tilbage til m³/ha før metrics og csv
+        preds.append(logits.float() * cfg.target_std + cfg.target_mean)
         targets.append(target)
 
         """visualization in debug mode
@@ -777,7 +819,8 @@ if __name__ == "__main__":
     cfg_path = os.path.join(cfg.run_dir, "cfg.yaml")
     with open(cfg_path, 'w') as f:
         yaml.dump(cfg, f, indent=2)
-        os.system('cp %s %s' % (args.cfg, cfg.run_dir))
+        # os.system('cp %s %s' % (args.cfg, cfg.run_dir))  # ÆNDRET af Claude 10/12: 'cp' findes ikke på Windows
+        shutil.copy(args.cfg, cfg.run_dir)  # NY af Claude 10/12: samme kopi af yaml'en ind i kørselsmappen, virker på Windows
     cfg.cfg_path = cfg_path
 
     # wandb config
