@@ -23,8 +23,8 @@ dataset:
 
 feature_keys: x,heights   # x = rgb, intensitet (normaliseret pr. kommune), returnummer, antal returer (6) + heights (1) = 7 kanaler (se dataset/forest/forest.py)
 num_classes: 1   # Outputs af klasser, vi benytter kun et tal (vedmasse) pr. litra
-batch_size: 2   # ÆNDRET af Claude 10/12 (1): hele litra pr. sample (voxel_max null), og litra har forskelligt antal punkter -> 1 litra pr. batch (Johannes' valg)
-val_batch_size: 2   # ÆNDRET af Claude 10/12 (1): samme grund
+batch_size: 1   # ÆNDRET af Claude 10/12 (1): hele litra pr. sample (voxel_max null), og litra har forskelligt antal punkter -> 1 litra pr. batch (Johannes' valg)
+val_batch_size: 1   # ÆNDRET af Claude 10/12 (1): samme grund
 
 dataloader:
   num_workers: 4
