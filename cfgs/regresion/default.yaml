@@ -34,7 +34,7 @@ dataloader:
 #   train: [ChromaticAutoContrast, ChromaticDropGPU, PointCloudScaling
 
 datatransforms:
-  train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, , ChromaticNormalize] 
+  train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticNormalize] 
   val: [PointsToTensor, PointCloudXYZAlign, ChromaticNormalize]
   vote: [ChromaticDropGPU]
   kwargs:
