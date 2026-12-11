@@ -31,7 +31,7 @@ dataloader:
 
 # fjernede linjer:
 # datatransforms:
-#   train: [ChromaticAutoContrast, ChromaticDropGPU, PointCloudScaling
+#   train: [ChromaticAutoContrast, ChromaticDropGPU, PointCloudScaling (overvej at kun have chromatic til at ramme rgb)
 
 datatransforms:
   train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticNormalize] 
