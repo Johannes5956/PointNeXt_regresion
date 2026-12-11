@@ -43,6 +43,15 @@ class MSELoss(nn.MSELoss):
         super().__init__()
 
 
+# NY af Claude 11/12 (SmoothL1): SmoothL1-tab (criterion_args: NAME: SmoothL1Loss). Regnes på standardiseret vedmasse (z).
+# Fejl under beta (1 spredning ≈ 120 m³/ha) straffes kvadratisk som MSE, større fejl kun lineært,
+# så litra med forkerte tabelværdier trækker mindre i modellen. weight/label_smoothing bruges ikke.
+@LOSS.register_module(force=True)
+class SmoothL1Loss(nn.SmoothL1Loss):
+    def __init__(self, weight=None, label_smoothing=None, beta=1.0, **kwargs):
+        super().__init__(beta=beta)
+
+
 # NY af Claude 10/12 (punkt 2/3): MSE, RMSE, MAE og R² ud fra alle litra i en epoke (erstatter ConfusionMatrix/miou).
 # NY af Claude 10/12 (standardisering): modellen lærer z = (vedmasse - middel) / spredning i stedet for m³/ha.
 # Middel og spredning regnes KUN fra train-litra og gemmes i run-mappen og i checkpointet,

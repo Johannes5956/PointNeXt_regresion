@@ -29,7 +29,7 @@ model:
     act_args:
       act: 'relu'
     norm_args:
-      norm: 'bn'
+      norm: 'ln' # var bn
   decoder_args:
     NAME: PointNextDecoder
   cls_args:
@@ -37,16 +37,20 @@ model:
     num_classes: 1   # ÆNDRET af Claude 10/12 (13): ét tal pr. punkt; mainRE.py tager gennemsnittet -> ét tal pr. litra
     in_channels: null
     norm_args:
-      norm: 'bn'
+      norm: 'ln' # var bn
 
 
 # do not conduct rotation in small model.
+## fjernede linjer:
+# datatransforms:
+#   train: [ChromaticAutoContrast, ChromaticDropGPU, PointCloudScaling
+
 datatransforms:
-  train: [ChromaticAutoContrast, PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticDropGPU, ChromaticNormalize]   # ÆNDRET af Claude 10/12 (PointCloudScaling fjernet, Johannes): skalering ændrer træernes størrelse, men vedmassen er den samme. ÆNDRET af Claude 10/12 kl. 19 (PointCloudRotation tilføjet, Johannes): drejning om lodret akse ændrer ikke vedmassen
+  train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticNormalize]   # ÆNDRET af Claude 10/12 (PointCloudScaling fjernet, Johannes): skalering ændrer træernes størrelse, men vedmassen er den samme. ÆNDRET af Claude 10/12 kl. 19 (PointCloudRotation tilføjet, Johannes): drejning om lodret akse ændrer ikke vedmassen
   val: [PointsToTensor, PointCloudXYZAlign, ChromaticNormalize]
   vote: [ChromaticDropGPU]
   kwargs:
-    color_drop: 0.2
+#    color_drop: 0.2
     gravity_dim: 2
 #    scale: [0.9, 1.1]   # bruges ikke længere (PointCloudScaling er fjernet)
     angle: [0, 0, 1]   # NY af Claude 10/12 kl. 19: til PointCloudRotation; kun om lodret akse (z), tilfældig drejning op til ±180°

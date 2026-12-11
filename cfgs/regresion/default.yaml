@@ -5,12 +5,12 @@ dataset:
     data_root: data/lidar/lidarraa
     # test_area: 5  # FJERNET af Claude 10/12 (Johannes' forslag): bruges kun af S3DIS' generate_data_list/test() i main.py, som ikke kaldes længere; forest.py ignorerer den
     voxel_size: 1.0   # ÆNDRET af Claude 10/12 (0.5; S3DIS 0.04)
-    max_hoejde_afvig: 2.5   # NY af Claude 10/12: kun litra med |højeste LiDAR-punkt - tabelhøjde| < 2,5 m
-    max_punkter: 400000     # NY af Claude 10/12: kun litra med højst 400.000 rå punkter (før voxel)
+    max_hoejde_afvig: 5   # NY af Claude 10/12: kun litra med |højeste LiDAR-punkt - tabelhøjde| < 2,5 m
+    # max_punkter: 400000     # NY af Claude 10/12: kun litra med højst 400.000 rå punkter (før voxel)
   train:
     split: train
     voxel_max: null  # var før 24000 kan justeres på
-    loop: 30  # here, the training has been looped 30 times. therefore, the training epochs do not need much.
+    loop: 15  # here, the training has been looped 30 times. therefore, the training epochs do not need much.
     presample: False
   val:
     split: val
@@ -23,14 +23,18 @@ dataset:
 
 feature_keys: x,heights   # x = rgb, intensitet (normaliseret pr. kommune), returnummer, antal returer (6) + heights (1) = 7 kanaler (se dataset/forest/forest.py)
 num_classes: 1   # Outputs af klasser, vi benytter kun et tal (vedmasse) pr. litra
-batch_size: 1   # ÆNDRET af Claude 10/12 (1): hele litra pr. sample (voxel_max null), og litra har forskelligt antal punkter -> 1 litra pr. batch (Johannes' valg)
-val_batch_size: 1   # ÆNDRET af Claude 10/12 (1): samme grund
+batch_size: 2   # ÆNDRET af Claude 10/12 (1): hele litra pr. sample (voxel_max null), og litra har forskelligt antal punkter -> 1 litra pr. batch (Johannes' valg)
+val_batch_size: 2   # ÆNDRET af Claude 10/12 (1): samme grund
 
 dataloader:
   num_workers: 4
 
+# fjernede linjer:
+# datatransforms:
+#   train: [ChromaticAutoContrast, ChromaticDropGPU, PointCloudScaling
+
 datatransforms:
-  train: [ChromaticAutoContrast, PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticDropGPU, ChromaticNormalize]   # ÆNDRET af Claude 10/12 (PointCloudScaling fjernet, Johannes): skalering ændrer træernes størrelse, men vedmassen er den samme
+  train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, , ChromaticNormalize] 
   val: [PointsToTensor, PointCloudXYZAlign, ChromaticNormalize]
   vote: [ChromaticDropGPU]
   kwargs:
@@ -51,7 +55,7 @@ epochs: 20 # mindre epochs og flere loops
 cls_weighed_loss: False
 
 criterion_args:
-  NAME: MSELoss   # ÆNDRET af Claude 10/12 (CrossEntropy): regression; label_smoothing nedenfor ignoreres af MSELoss i mainRE.py
+  NAME: SmoothL1Loss   # ÆNDRET af Claude 11/12 (MSELoss; før det CrossEntropy): mindre følsom for litra med forkert tabelværdi; label_smoothing nedenfor ignoreres (se main.py)
   label_smoothing: 0.2
 
 optimizer:
