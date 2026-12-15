@@ -437,7 +437,8 @@ def train_one_epoch(model, train_loader, criterion, optimizer, scheduler, scaler
         data['iter'] = total_iter 
         with torch.cuda.amp.autocast(enabled=cfg.use_amp):
             logits = model(data)
-            logits = logits.mean(dim=-1).squeeze(-1)  # NY af Claude 10/12 (punkt 2): gennemsnit over punkterne [B, 1, N] -> [B]
+            # logits = logits.mean(dim=-1).squeeze(-1)  # NY af Claude 10/12 (punkt 2): gennemsnit over punkterne [B, 1, N] -> [B]
+            logits = logits.median(dim=-1).values.squeeze(-1)  # ÆNDRET af Claude 12/12 (mean -> median, Johannes' OK): median over punkterne [B, 1, N] -> [B]; få ekstreme punkter kan ikke trække litraen væk
             target_z = (target - cfg.target_mean) / cfg.target_std  # NY af Claude 10/12 (standardisering): målet i z
             # ÆNDRET af Claude 10/12 (standardisering) (criterion(logits, target)): loss regnes på z
             loss = criterion(logits, target_z) if 'mask' not in cfg.criterion_args.NAME.lower() \
@@ -496,7 +497,8 @@ def validate(model, val_loader, cfg, num_votes=1, data_transform=None, epoch=-1,
         data['epoch'] = epoch
         data['iter'] = total_iter 
         logits = model(data)
-        logits = logits.mean(dim=-1).squeeze(-1)  # NY af Claude 10/12 (punkt 3): gennemsnit over punkterne [B, 1, N] -> [B]
+        # logits = logits.mean(dim=-1).squeeze(-1)  # NY af Claude 10/12 (punkt 3): gennemsnit over punkterne [B, 1, N] -> [B]
+        logits = logits.median(dim=-1).values.squeeze(-1)  # ÆNDRET af Claude 12/12 (mean -> median, Johannes' OK): samme som i train_one_epoch
         # ÆNDRET af Claude 10/12 (punkt 3): S3DIS opdaterer her ConfusionMatrix med logits.argmax (evt. med mask)
         # ÆNDRET af Claude 10/12 (standardisering) (logits.float()): tilbage til m³/ha før metrics og csv
         preds.append(logits.float() * cfg.target_std + cfg.target_mean)

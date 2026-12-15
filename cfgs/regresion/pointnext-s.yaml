@@ -14,9 +14,9 @@ model:
     sa_layers: 2 
     sa_use_res: True 
     width: 32
-    in_channels: 7   # ÆNDRET af Claude 10/12 (4 = rgb + højde): rgb (3) + intensitet + returnummer + antal returer + højde
+    in_channels: 7   # (4 = rgb + højde): rgb (3) + intensitet + returnummer + antal returer + højde
     expansion: 4
-    radius: 2.5   # ÆNDRET af Claude 10/12 (0.1): S3DIS har radius = 2,5 x voxel (0,04 m); vi har voxel 1,0 m -> 2,5 m
+    radius: 2.5   # ÆNDRET af Claude 15/12 (1.25, Johannes' OK): tilbage til log 2 (voxel 1.0, radius 2.5). (0.1): S3DIS har radius = 2,5 x voxel (0,04 m); vi har voxel 1,0 m -> 2,5 m
     nsample: 32
     aggr_args:
       feature_type: 'dp_fj'
