@@ -1,0 +1,88 @@
+# NY af Claude 16/12 (Johannes: klassifikationsmodel, sammenlignes med segmenteringsmodellen):
+# Kopi 1:1 af cfgs/regresion/default.yaml (16/12, inkl. dine egne ændringer), så data, filtre, split, features, loss, lr,
+# epoker og loop er de samme som i segmenteringsmodellen. Ændrer du noget her, så ændr det også i cfgs/regresion/default.yaml,
+# hvis de to modeller fortsat skal kunne sammenlignes. Indlæses sammen med pointnext-s.yaml i samme mappe (EasyConfig, recursive).
+# data augmentation
+dataset:
+  common:
+    NAME: ForestRegression   # (forest_regression): skal være klassens navn
+    data_root: data/lidar/lidarraa
+    # test_area: 5  # FJERNET: bruges kun af S3DIS' generate_data_list/test() i main.py, som ikke kaldes længere; forest.py ignorerer den
+    voxel_size: 0.5   # ÆNDRET af Claude 15/12 kl. 19 (1.0, Johannes: "hvad nu hvis man sætter voxel ned på 0.5" + korte testforsøg): flere punkter pr. litra; færre litra end i morges (kronetop-filter), så det kan nås. Før: 1.0 kl. 9.30 (0.8, Johannes: "vi holder os bare til voxel 1"). Før: 0.8 ÆNDRET af Claude 15/12 kl. 9.20 (0.5, Johannes): 0.5 kunne ikke nå at blive færdig med 1237 litra. Før: 0.5 ÆNDRET af Claude 15/12 kl. 9.15 (1.0, Johannes: "jeg vil gerne have voxel 0.5"): flere punkter pr. litra. Før: 1.0 ÆNDRET af Claude 15/12 (0.8, Johannes' OK): tilbage til log 2 (bedste kørsel, val R² 0.49). Tidligere ÆNDRET 10/12 (0.5; S3DIS 0.04)
+    max_hoejde_afvig: 2.5   # kun litra med |højeste LiDAR-punkt - tabelhøjde| < 2,5 m
+    hoejde_maal: kronetop   #: max_hoejde_afvig måles på kronetoppen (gennemsnit af højeste punkt i hver 1 x 1 m celle over 2 m) i stedet for højeste punkt ('max')
+    max_punkter: 1500000     # kun litra med højst 1.500.000 rå punkter (før voxel)
+  train:
+    split: train
+    voxel_max: null  # var før 24000 kan justeres på
+    loop: 2  # here, the training has been looped x times.   # ÆNDRET af Claude 15/12 kl. 19 (4, Johannes: korte testforsøg, sæt loop op igen til den endelige kørsel). Før: 4 ÆNDRET af Claude 15/12 (8, Johannes: "mindre loops"): halvt så mange skridt pr. epoke -> ca. halv tid pr. epoke
+    presample: False
+  val:
+    split: val
+    voxel_max: null
+    presample: True 
+  test:
+    split: test
+    voxel_max: null
+    presample: False 
+
+feature_keys: x,heights   # x = rgb, intensitet (normaliseret pr. kommune), returnummer, antal returer (6) + heights (1) = 7 kanaler (se dataset/forest/forest.py)
+num_classes: 1   # Outputs af klasser, vi benytter kun et tal (vedmasse) pr. litra
+batch_size: 1   # (1): hele litra pr. sample (voxel_max null), og litra har forskelligt antal punkter -> 1 litra pr. batch (Johannes' valg)
+val_batch_size: 1   # (1): samme grund
+
+dataloader:
+  num_workers: 4
+
+# fjernede linjer:
+# datatransforms:
+#   train: [ChromaticAutoContrast, ChromaticDropGPU, PointCloudScaling (overvej at kun have chromatic til at ramme rgb)
+
+datatransforms:
+  train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticNormalize] 
+  val: [PointsToTensor, PointCloudXYZAlign, ChromaticNormalize]
+  vote: [ChromaticDropGPU]
+  kwargs:
+    color_drop: 0.2
+    gravity_dim: 2
+    scale: [0.9, 1.1]   # bruges ikke længere (PointCloudScaling er fjernet)
+    angle: [0, 0, 1]
+    jitter_sigma: 0.005
+    jitter_clip: 0.02
+
+# ---------------------------------------------------------------------------- #
+# Training cfgs
+# ---------------------------------------------------------------------------- #
+val_fn: validate
+ignore_index: null 
+epochs: 5 # mindre epochs og flere loops   # ÆNDRET af Claude 15/12 kl. 20 (10, Johannes valgte "kun voxel ændres" til natkørsel; loop 2 x 5 epoker ≈ 5000 skridt; bedste val kom i epoke 1 i log 7). Før: 10 ÆNDRET af Claude 15/12 kl. 9.25 (14, Johannes: "20 timer er vel for meget"). Før: 14 ÆNDRET af Claude 15/12 kl. 9.20 (6, Johannes: "med de epoker jeg siger"). Før: 6 ÆNDRET af Claude 15/12 (20, Johannes): kørslen skal kunne nå at blive færdig på en nat (ca. 76 min pr. epoke ved loop 8 og voxel 0.8; voxel 1.0 er hurtigere)
+fortsaet_fra: null   # NY af Claude 16/12 (Johannes: pause og fortsæt). null = ny kørsel. Fortsæt en pauset kørsel: skriv dens mappe, fx log/regresion/regresion-train-...-xxxx (den fortsætter fra epoken efter den sidst gemte). Husk at sætte null igen bagefter.
+
+cls_weighed_loss: False
+
+criterion_args:
+  NAME: SmoothL1Loss   # (MSELoss; før det CrossEntropy): mindre følsom for litra med forkert tabelværdi; label_smoothing nedenfor ignoreres (se main.py)
+  label_smoothing: 0.2
+
+optimizer:
+ NAME: 'adamw'  # performs 1 point better than adam
+ weight_decay: 1.0e-4
+
+# lr_scheduler:
+sched: cosine
+warmup_epochs: 0
+
+min_lr: 1.0e-5 #
+lr: 0.0005 # LR linear rule.   # (0.01, Johannes' OK): S3DIS' 0.01 er til batch_size 32; vi kører batch 1 -> 0.01/32 ≈ 0.0003, rundet op til 0.0005
+
+grad_norm_clip: 10
+use_voting: False
+# ---------------------------------------------------------------------------- #
+# io and misc
+# ---------------------------------------------------------------------------- #
+log_dir: 's3dis'
+save_freq: -1 # save epoch every xxx epochs, -1 only save last and best. 
+val_freq: 1
+
+wandb:
+  project: PointNeXt-S3DIS

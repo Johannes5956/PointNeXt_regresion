@@ -1,3 +1,8 @@
+# NY af Claude 16/12 (Johannes: klassifikationsmodellen skal også have en vis_results.py, output i data/figurer/class):
+# Kopi 1:1 af examples/regression_segmenteringmodel/vis_results.py (16/12). Kun linjer markeret "KLASSIFIKATION 16/12" er ændret:
+#   output i data/figurer/class/<kørsel>/, kørsler i log/regresion_klassifikation/, test med cfgs/regresion_klassifikation/,
+#   forklaringsfigur 6 (punkt -> litra) er slået fra, fordi klassifikationsmodellen ikke giver et tal pr. punkt.
+# Kør fra forkens rod:  C:\Users\johan\miniconda3\envs\pointnext\python.exe examples/regression_classificationmodel/vis_results.py
 #!/usr/bin/env python
 # coding: utf-8
 # ÆNDRET af Claude 10/12: Johannes' kopi af examples/segmentation/vis_results.py.
@@ -5,13 +10,13 @@
 # Til regression laver filen i stedet rapportfigurer og en nøgletalstabel ud fra en kørsel i log/regresion/.
 # Loggen bliver som før. Figurerne kommer oveni, i data/figurer/<kørsel>/ (ÆNDRET 11/12, var <run-mappe>/figurer/).
 #
-# Kør fra forkens rod:   python examples/regression/vis_results.py                 (nyeste kørsel)
-#                        python examples/regression/vis_results.py --run log/regresion/<kørsel>
+# Kør fra forkens rod:   python examples/regression_segmenteringmodel/vis_results.py                 (nyeste kørsel)
+#                        python examples/regression_segmenteringmodel/vis_results.py --run log/regresion/<kørsel>
 # main.py kalder også lav_figurer(cfg.run_dir) automatisk til sidst.
 #
 # NY af Claude 11/12 (Johannes: "én py jeg bare kan køre efter hvert run, så jeg får alle mine grafer og figurer"):
 #   Kør i conda-miljøet pointnext fra forkens rod (nyeste kørsel i log/regresion, også en afbrudt):
-#       C:\Users\johan\miniconda3\envs\pointnext\python.exe examples/regression/vis_results.py
+#       C:\Users\johan\miniconda3\envs\pointnext\python.exe examples/regression_segmenteringmodel/vis_results.py
 #   ÆNDRET 11/12 (Johannes): output i forkens data/figurer/ (data/ er gitignored), ikke i log-mappen:
 #     data/figurer/<kørsel>/            kørslens figurer og tabeller (nedenfor)
 #     data/figurer/data/                forklaringsfigur 1-2 (højdefilter, voxel); afhænger kun af data + config
@@ -21,6 +26,7 @@
 #     forklaring/03-06                              k10-forklaringsfigurerne for netop denne kørsel (kørslens cfg.yaml)
 #   --test        mangler test-csv'en (afbrudt kørsel), køres bedste checkpoint først på test med main.py mode=test
 #   --dele 3 4 6  kun disse forklaringsfigurer;  --uden_forklaring  springer dem over
+#   NY 15/12: indstillinger.md (vigtigste værdier) + indstillinger.yaml (alle) fra kørslens cfg.yaml, altid
 #   Forklaringsfigurerne kommer fra SPLM3_projekt/src/kontrol/k10_forklaring.py (ingen dobbeltkode);
 #   stien kan ændres med miljøvariablen SPLM3_PROJEKT.
 import __init__  # som i originalen
@@ -41,7 +47,7 @@ TRAIN_FARVE, VAL_FARVE, INK, MUT = '#3a3a3a', '#e08a00', '#1b1b1b', '#6b6b6b'
 DPI = 300
 MAX_PUNKTER_VIS = 40000   # punktsky-figuren tynder til højst så mange punkter pr. litra
 FORK = Path(__file__).resolve().parents[2]   # NY af Claude 11/12: forkens rod
-FIGURER = FORK / 'data' / 'figurer'   # NY af Claude 11/12 (Johannes): fælles output-mappe
+FIGURER = FORK / 'data' / 'figurer' / 'class'   # KLASSIFIKATION 16/12 (data/figurer, Johannes): klassifikationsmodellens egen mappe
 SPLM3 = Path(os.environ.get('SPLM3_PROJEKT', r'C:/project/SPLM3/kode/main/SPLM3_projekt'))  # NY 11/12: hvor k10 ligger
 # --------------------------------
 
@@ -78,12 +84,15 @@ def _epoker(run_dir):
     try:
         from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
         ev = glob.glob(os.path.join(run_dir, 'events.out.tfevents.*'))
-        acc = EventAccumulator(max(ev, key=os.path.getmtime)).Reload()
         d = {}
-        for tag in ['train_loss', 'train_rmse', 'val_rmse', 'val_mae', 'val_r2', 'lr']:  # ÆNDRET 11/12: + val_mae
-            if tag in acc.Tags()['scalars']:
-                for e in acc.Scalars(tag):
-                    d.setdefault(e.step, {})[tag] = e.value
+        # ÆNDRET af Claude 16/12 (pause og fortsæt: hver start laver sin egen tensorboard-fil): alle filer læses,
+        # ældste først, så senere tal vinder (var: kun den nyeste fil, max(ev, key=os.path.getmtime))
+        for fil in sorted(ev, key=os.path.getmtime):
+            acc = EventAccumulator(fil).Reload()
+            for tag in ['train_loss', 'train_rmse', 'val_rmse', 'val_mae', 'val_r2', 'lr']:  # ÆNDRET 11/12: + val_mae
+                if tag in acc.Tags()['scalars']:
+                    for e in acc.Scalars(tag):
+                        d.setdefault(e.step, {})[tag] = e.value
         if d:
             return pd.DataFrame.from_dict(d, orient='index').sort_index().rename_axis('epoke').reset_index()
     except Exception:
@@ -306,7 +315,10 @@ def test_kommando(run_dir):
     navn = os.path.basename(os.path.normpath(run_dir))
     ckpt = os.path.join(run_dir, 'checkpoint', f'{navn}_ckpt_best.pth')
     kort_ckpt = f'{KORT}/checkpoint/vt_ckpt_best.pth'
-    return [sys.executable, 'examples/regression/main.py', '--cfg', 'cfgs/regresion/pointnext-s.yaml',
+    # ÆNDRET af Claude 16/12 (Johannes omdøbte examples/regression -> examples/regression_segmenteringmodel):
+    # main.py findes nu ved siden af denne fil (var fast 'examples/regression/main.py')
+    main_py = Path(__file__).resolve().parent.relative_to(FORK).as_posix() + '/main.py'
+    return [sys.executable, main_py, '--cfg', 'cfgs/regresion_klassifikation/pointnext-s.yaml',  # KLASSIFIKATION 16/12 (cfgs/regresion/)
             'mode=test', '--pretrained_path', kort_ckpt], ckpt
 
 
@@ -345,7 +357,7 @@ def koer_test(run_dir):
 def lav_forklaring(run_dir, dele=None):
     """NY af Claude 11/12: k10-forklaringsfigurerne (SPLM3_projekt/src/kontrol/k10_forklaring.py) for denne kørsel,
     del 1-2 i data/figurer/data/, del 3-6 i data/figurer/<kørsel>/forklaring/. Bruger kørslens cfg.yaml (loop, voxel, lag, features) og dens checkpoint (del 6)."""
-    dele = dele or [1, 2, 3, 4, 5, 6]
+    dele = dele or [1, 2, 3, 4, 5]  # KLASSIFIKATION 16/12 ([1..6]): del 6 viser tal pr. punkt, som BaseCls ikke har
     if not (SPLM3 / 'src' / 'kontrol' / 'k10_forklaring.py').exists():
         print(f'Fandt ikke k10_forklaring.py i {SPLM3} (sæt SPLM3_PROJEKT); springer forklaringsfigurerne over.')
         return
@@ -378,12 +390,69 @@ def lav_forklaring(run_dir, dele=None):
                 print(f'Del {n} sprunget over: {type(e).__name__}: {e}')
 
 
+# NY af Claude 15/12 (Johannes: "jeg vil gerne gemme modellens settings ... en ekstra fil hvad de tingene i min yaml står på")
+VIGTIGE = [  # (sti i cfg, navn i tabellen)
+    ('dataset.common.voxel_size', 'Voxelstørrelse (m)'), ('dataset.common.max_hoejde_afvig', 'Højdefilter, maks. afvigelse (m)'),
+    ('dataset.common.hoejde_maal', 'Højdefilter målt på'), ('dataset.common.max_punkter', 'Maks. rå punkter pr. litra'),
+    ('dataset.train.loop', 'Loop (gange hver litra pr. epoke)'), ('epochs', 'Epoker (planlagt)'),
+    ('batch_size', 'Batch size'), ('lr', 'Learning rate'), ('min_lr', 'Min. learning rate'), ('sched', 'LR-skema'),
+    ('optimizer.NAME', 'Optimizer'), ('optimizer.weight_decay', 'Weight decay'), ('criterion_args.NAME', 'Tabsfunktion'),
+    ('feature_keys', 'Features'), ('model.encoder_args.in_channels', 'Input-kanaler'),
+    ('model.encoder_args.radius', 'Radius, første lag (m)'), ('model.encoder_args.nsample', 'Naboer pr. punkt (nsample)'),
+    ('model.encoder_args.width', 'Bredde (width)'), ('model.encoder_args.norm_args.norm', 'Normalisering, encoder'),
+    ('model.cls_args.norm_args.norm', 'Normalisering, hoved'), ('datatransforms.train', 'Augmentering, train'),
+    ('seed', 'Seed')]
+
+
+def _laes_cfg(cfg_fil):
+    """cfg.yaml er gemt som EasyConfig-objekter (!!python/object/new); de læses her som almindelige dicts."""
+    import yaml
+    class L(yaml.SafeLoader):
+        pass
+    def easy(loader, suffix, node):
+        d = loader.construct_mapping(node, deep=True)
+        return d.get('dictitems', d)
+    L.add_multi_constructor('tag:yaml.org,2002:python/object/new:', easy)
+    return yaml.load(open(cfg_fil, encoding='utf-8'), Loader=L)
+
+
+def gem_indstillinger(run_dir, ud):
+    """NY af Claude 15/12: indstillinger.md (de vigtigste værdier som tabel) + indstillinger.yaml (alle værdier,
+    almindelig yaml) i figurmappen, læst fra kørslens egen cfg.yaml (= det kørslen faktisk brugte)."""
+    import yaml
+    cfg_fil = os.path.join(run_dir, 'cfg.yaml')
+    if not os.path.exists(cfg_fil):
+        print(f'Ingen cfg.yaml i {run_dir}; springer indstillinger over.')
+        return
+    try:
+        cfg = _laes_cfg(cfg_fil)
+    except Exception as e:
+        print(f'Kunne ikke læse {cfg_fil} ({e}); kopierer den i stedet.')
+        shutil.copy(cfg_fil, os.path.join(ud, 'indstillinger.yaml'))
+        return
+    with open(os.path.join(ud, 'indstillinger.yaml'), 'w', encoding='utf-8') as f:
+        yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=True, default_flow_style=False)
+    def hent(sti):
+        v = cfg
+        for k in sti.split('.'):
+            if not isinstance(v, dict) or k not in v:
+                return '–'
+            v = v[k]
+        return ', '.join(map(str, v)) if isinstance(v, list) else ('–' if v is None else str(v))
+    md = ['# Indstillinger', '', f'Kørsel: `{os.path.basename(os.path.normpath(run_dir))}`', '',
+          'Læst fra kørslens cfg.yaml (det kørslen faktisk brugte). Alle værdier står i indstillinger.yaml.', '',
+          '| Indstilling | Værdi | Nøgle i yaml |', '|---|---|---|']
+    md += [f'| {navn} | {hent(sti)} | `{sti}` |' for sti, navn in VIGTIGE]
+    open(os.path.join(ud, 'indstillinger.md'), 'w', encoding='utf-8').write('\n'.join(md) + '\n')
+
+
 def lav_figurer(run_dir, data_root=None, forklaring=False, dele=None):
     """Laver data/figurer/<kørsel>/ med PNG-figurer (300 dpi) og noegletal.csv/.md. Returnerer mappen.
     ÆNDRET af Claude 11/12: + epoker.md, afbrudte kørsler, forklaring=True laver også k10-figurerne
     (main.py kalder stadig lav_figurer(run_dir, data_root), dvs. uden forklaring)."""
     ud = str(FIGURER / os.path.basename(os.path.normpath(run_dir)))  # ÆNDRET 11/12 (var: os.path.join(run_dir, 'figurer'))
     os.makedirs(ud, exist_ok=True)
+    gem_indstillinger(run_dir, ud)  # NY af Claude 15/12: indstillinger.md + .yaml
     ep = _epoker(run_dir)
     info = _koersel_info(run_dir)
     if len(ep):
@@ -419,14 +488,14 @@ def lav_figurer(run_dir, data_root=None, forklaring=False, dele=None):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser('Rapportfigurer for en regressionskørsel')
-    ap.add_argument('--run', default=None, help='kørselsmappe; standard er nyeste i log/regresion')
+    ap.add_argument('--run', default=None, help='kørselsmappe; standard er nyeste i log/regresion_klassifikation')  # KLASSIFIKATION 16/12
     ap.add_argument('--data_root', default=None, help='standard: data_root fra kørslens cfg.yaml')
     # NY af Claude 11/12
     ap.add_argument('--test', action='store_true', help='mangler test-csv: kør bedste checkpoint på test først')
     ap.add_argument('--uden_forklaring', action='store_true', help='spring k10-forklaringsfigurerne over')
-    ap.add_argument('--dele', type=int, nargs='+', default=None, help='kun disse forklaringsfigurer (1-6)')
+    ap.add_argument('--dele', type=int, nargs='+', default=None, help='kun disse forklaringsfigurer (1-5)')  # KLASSIFIKATION 16/12 (1-6)
     a = ap.parse_args()
-    run = a.run or max(glob.glob(os.path.join('log', 'regresion', '*', '')), key=os.path.getmtime)
+    run = a.run or max(glob.glob(os.path.join('log', 'regresion_klassifikation', '*', '')), key=os.path.getmtime)  # KLASSIFIKATION 16/12 ('regresion')
     print(f'Kørsel: {run}')
     navn = os.path.basename(os.path.normpath(run))
     if a.test and not any(os.path.exists(os.path.join(run, navn + e)) for e in ('.csv', '_test.csv')):

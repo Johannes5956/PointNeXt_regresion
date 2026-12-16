@@ -6,7 +6,8 @@
 #                                           x, y, z (z = højde over terræn), r, g, b,
 #                                           intensity, return_number, number_of_returns, classification
 #     data/lidar/lidarraa/labels.csv        én række pr. litra: fil, bevoksning_id, kommune, vedmasse_m3ha, split,
-#                                           n_punkter (rå), hoejde_tabel_m, lidar_max_m, afvig_max_m
+#                                           n_punkter (rå), hoejde_tabel_m, lidar_max_m, afvig_max_m,
+#                                           lidar_kronetop_m, afvig_kronetop_m (NY 15/12, fra s10)
 #                                           (split er låst i SPLM3_projekt/01configs/split_pointnext.csv)
 import os
 import pickle
@@ -28,13 +29,16 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
     """Vedmasse (m³/ha) pr. litra. Indlæses og voxeliseres som S3DIS.
     Args (som S3DIS, undtagen test_area; split står i labels.csv):
         data_root (str, optional): Defaults to 'data/lidar/lidarraa'.
-        max_hoejde_afvig (float): NY. Kun litra med |højeste LiDAR-punkt - tabelhøjde| < denne værdi (m). None = alle.
+        max_hoejde_afvig (float): NY. Kun litra med |LiDAR-højde - tabelhøjde| < denne værdi (m). None = alle.
+        hoejde_maal (str): NY af Claude 15/12. Hvilken LiDAR-højde max_hoejde_afvig bruger: 'max' (højeste punkt, som før)
+            eller 'kronetop' (gennemsnit af højeste punkt i hver 1 x 1 m celle over 2 m; kolonnen afvig_kronetop_m fra s10).
         max_punkter (int): NY. Kun litra med højst så mange rå punkter (før voxel). None = alle.
         voxel_size, voxel_max, split, transform, loop, presample, variable, shuffle: som S3DIS.
     """
     def __init__(self,
                  data_root: str = 'data/lidar/lidarraa',      # ÆNDRET: var data/S3DIS/s3disfull
                  max_hoejde_afvig=None,                       # NY: erstatter test_area; vælger hvilke litra
+                 hoejde_maal='max',                           # NY af Claude 15/12: 'max' eller 'kronetop'
                  max_punkter=None,                            # NY
                  voxel_size: float = 0.04,
                  voxel_max=None,
@@ -60,7 +64,8 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
         # Her læses litraene og deres (låste) split fra labels.csv.
         labels = pd.read_csv(os.path.join(data_root, 'labels.csv')).sort_values('fil').reset_index(drop=True)
         if max_hoejde_afvig is not None:                                         # NY
-            labels = labels[~(labels['afvig_max_m'].abs() >= max_hoejde_afvig)]
+            # labels = labels[~(labels['afvig_max_m'].abs() >= max_hoejde_afvig)]  # ÆNDRET af Claude 15/12: kolonnen vælges med hoejde_maal
+            labels = labels[~(labels[f'afvig_{hoejde_maal}_m'].abs() >= max_hoejde_afvig)]
         if max_punkter is not None:                                              # NY
             labels = labels[labels['n_punkter'] <= max_punkter]
         labels_train = labels[labels['split'] == 'train']                       # NY af Claude 10/12: til intensitets-normalisering
@@ -75,7 +80,9 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
         # Så kan man skifte frem og tilbage i yaml-filen uden at slette noget.
         # ÆNDRET af Claude 10/12 kl. 18: endelsen _rgb-int-rn-nr er ny (featurene er ændret), så gamle cache-filer med kun rgb ikke genbruges.
         processed_root = os.path.join(
-            data_root, f'processed_afvig{max_hoejde_afvig}_pkt{max_punkter}_vox{voxel_size}_rgb-int-rn-nr')
+            data_root, f'processed_afvig{max_hoejde_afvig}'
+                       f'{"" if hoejde_maal == "max" else "_" + hoejde_maal}'  # NY af Claude 15/12: egen cache for kronetop; 'max' beholder de gamle mapper
+                       f'_pkt{max_punkter}_vox{voxel_size}_rgb-int-rn-nr')
         # NY af Claude 10/12: middel og spredning af intensitet pr. kommune (kun train-litra), gemt i processed-mappen
         self.int_stats = self._intensitet_stats(labels_train, raw_root, processed_root)
         filename = os.path.join(

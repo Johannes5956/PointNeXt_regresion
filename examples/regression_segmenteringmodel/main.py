@@ -68,6 +68,48 @@ def vedmasse_standardisering(cfg, train_targets=None):
     logging.info(f'Vedmasse standardiseres: middel {cfg.target_mean:.2f}, spredning {cfg.target_std:.2f} m3/ha (fra train)')
 
 
+# NY af Claude 16/12 (Johannes: "kan man gøre så at jeg kan pause den og fortsætte den igen senere?"):
+# fortsaet_fra i yaml (default.yaml) = stien til en kørselsmappe i log/regresion/. Så skriver kørslen videre i den mappe
+# (samme log, samme checkpoint-navne) og starter fra epoken efter den sidst gemte (ckpt_latest gemmes efter hver epoke).
+# Bruges i stedet for openpoints' mode=resume, som kræver kommandolinje-argumenter, starter bedste val forfra
+# og laver et nyt, langt lognavn (Windows' grænse på 260 tegn).
+def fortsaet_exp_directory(cfg, mappe):
+    mappe = os.path.normpath(mappe)
+    cfg.run_name = os.path.basename(mappe)
+    cfg.run_dir = cfg.exp_dir = cfg.log_dir = mappe
+    cfg.ckpt_dir = os.path.join(mappe, 'checkpoint')
+    cfg.log_path = os.path.join(mappe, cfg.run_name + '.log')  # samme log; der skrives videre i bunden
+    latest = os.path.join(cfg.ckpt_dir, f'{cfg.run_name}_ckpt_latest.pth')
+    if not os.path.exists(latest):
+        raise FileNotFoundError(f'fortsaet_fra: fandt ikke {latest}')
+    start = os.path.join(mappe, 'cfg_start.yaml')  # den oprindelige cfg.yaml gemmes én gang, før den overskrives
+    if os.path.exists(os.path.join(mappe, 'cfg.yaml')) and not os.path.exists(start):
+        shutil.copy(os.path.join(mappe, 'cfg.yaml'), start)
+
+
+def fortsaet_checkpoint(cfg, model, optimizer, scheduler):
+    """Indlæser ckpt_latest (model, optimizer, LR-skema, epoke) og ckpt_best (bedste val og dens epoke).
+    Standardiseringen (middel/spredning) tages fra checkpointet, så modellen bliver på den skala, den er trænet på."""
+    latest = os.path.join(cfg.ckpt_dir, f'{cfg.run_name}_ckpt_latest.pth')
+    ck = torch.load(latest, map_location='cpu', weights_only=False)
+    (model.module if hasattr(model, 'module') else model).load_state_dict(ck['model'])
+    optimizer.load_state_dict(ck['optimizer'])
+    scheduler.load_state_dict(ck['scheduler'])
+    cfg.start_epoch = cfg.epoch = int(ck['epoch']) + 1
+    cfg.target_mean, cfg.target_std = float(ck['target_mean']), float(ck['target_std'])
+    with open(os.path.join(cfg.run_dir, 'vedmasse_standardisering.json'), 'w', encoding='UTF8') as f:
+        json.dump({'middel_m3ha': cfg.target_mean, 'spredning_m3ha': cfg.target_std, 'n_train': None,
+                   'note': 'fra checkpointet (fortsat kørsel)'}, f, indent=2)
+    best_val, best_epoch = float(ck.get('best_val', float('inf'))), 0
+    best = os.path.join(cfg.ckpt_dir, f'{cfg.run_name}_ckpt_best.pth')
+    if os.path.exists(best):
+        best_epoch = int(torch.load(best, map_location='cpu', weights_only=False)['epoch'])
+    logging.info(f'FORTSÆTTER {cfg.run_dir} fra epoke {cfg.start_epoch} (sidst gemt: epoke {ck["epoch"]}); '
+                 f'bedste val rmse indtil nu {best_val:.2f} (epoke {best_epoch}); '
+                 f'standardisering fra checkpoint: middel {cfg.target_mean:.2f}, spredning {cfg.target_std:.2f}')
+    return best_val, best_epoch
+
+
 def regression_metrics(preds, targets):
     preds, targets = torch.cat(preds).float(), torch.cat(targets).float()
     err = preds - targets
@@ -304,6 +346,10 @@ def main(gpu, cfg):
     # lavere RMSE er bedre, derfor starter best_val uendeligt højt
     best_val, mae_when_best, r2_when_best, best_epoch = float('inf'), 0., 0., 0
     total_iter = 0
+    if cfg.get('fortsaet_fra', None) and cfg.mode == 'train':  # NY af Claude 16/12 (pause og fortsæt)
+        best_val, best_epoch = fortsaet_checkpoint(cfg, model, optimizer, scheduler)
+        mae_when_best, r2_when_best = float('nan'), float('nan')  # står i loggen fra før pausen
+        total_iter = (cfg.start_epoch - 1) * len(train_loader)
     for epoch in range(cfg.start_epoch, cfg.epochs + 1):
         if cfg.distributed:
             train_loader.sampler.set_epoch(epoch)
@@ -820,7 +866,10 @@ if __name__ == "__main__":
     cfg.opts = '-'.join(opt_list)
 
     cfg.is_training = cfg.mode not in ['test', 'testing', 'val', 'eval', 'evaluation']
-    if cfg.mode in ['resume', 'val', 'test']:
+    if cfg.get('fortsaet_fra', None) and cfg.mode == 'train':  # NY af Claude 16/12 (pause og fortsæt, se fortsaet_exp_directory)
+        fortsaet_exp_directory(cfg, cfg.fortsaet_fra)
+        cfg.wandb.tags = tags
+    elif cfg.mode in ['resume', 'val', 'test']:  # ÆNDRET af Claude 16/12 (if -> elif)
         resume_exp_directory(cfg, pretrained_path=cfg.pretrained_path)
         cfg.wandb.tags = [cfg.mode]
     else:
