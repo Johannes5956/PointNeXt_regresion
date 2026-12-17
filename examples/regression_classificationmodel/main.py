@@ -1,10 +1,10 @@
 # NY af Claude 16/12 (Johannes: klassifikationsmodel, svar A = regression med klassifikationsarkitektur):
 # Kopi 1:1 af examples/regression_segmenteringmodel/main.py (16/12), så data, loss, standardisering, metrics, csv,
-# fortsaet_fra og figurer er PRÆCIS som i segmenteringsmodellen. Eneste forskel er modellen (se cfgs/regresion_klassifikation/
+# fortsaet_fra og figurer er PRÆCIS som i segmenteringsmodellen. Eneste forskel er modellen (se cfgs/reg_class/
 # pointnext-s.yaml: BaseCls = encoder + global max-pooling + ClsHead med 1 output i stedet for BaseSeg + median over punkter).
 # Kun linjerne markeret "KLASSIFIKATION 16/12" er ændret i forhold til segmenteringsmodellens main.py.
 # Johannes' kopi af examples/classification/main.py (som lå her før) står udkommenteret nederst i filen.
-# Kør fra forkens rod:  python examples/regression_classificationmodel/main.py --cfg cfgs/regresion_klassifikation/pointnext-s.yaml
+# Kør fra forkens rod:  python examples/regression_classificationmodel/main.py --cfg cfgs/reg_class/pointnext-s.yaml
 """
 (Distributed) training script for scene segmentation
 This file currently supports training and testing on S3DIS
@@ -76,7 +76,7 @@ def vedmasse_standardisering(cfg, train_targets=None):
 
 
 # NY af Claude 16/12 (Johannes: "kan man gøre så at jeg kan pause den og fortsætte den igen senere?"):
-# fortsaet_fra i yaml (default.yaml) = stien til en kørselsmappe i log/regresion/ (KLASSIFIKATION 16/12: her log/regresion_klassifikation/). Så skriver kørslen videre i den mappe
+# fortsaet_fra i yaml (default.yaml) = stien til en kørselsmappe i log/regresion/ (KLASSIFIKATION 16/12: her log/reg_class/). Så skriver kørslen videre i den mappe
 # (samme log, samme checkpoint-navne) og starter fra epoken efter den sidst gemte (ckpt_latest gemmes efter hver epoke).
 # Bruges i stedet for openpoints' mode=resume, som kræver kommandolinje-argumenter, starter bedste val forfra
 # og laver et nyt, langt lognavn (Windows' grænse på 260 tegn).

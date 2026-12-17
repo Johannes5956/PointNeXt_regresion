@@ -1,6 +1,6 @@
 # NY af Claude 16/12 (Johannes: klassifikationsmodellen skal også have en vis_results.py, output i data/figurer/class):
 # Kopi 1:1 af examples/regression_segmenteringmodel/vis_results.py (16/12). Kun linjer markeret "KLASSIFIKATION 16/12" er ændret:
-#   output i data/figurer/class/<kørsel>/, kørsler i log/regresion_klassifikation/, test med cfgs/regresion_klassifikation/,
+#   output i data/figurer/class/<kørsel>/, kørsler i log/reg_class/, test med cfgs/reg_class/,
 #   forklaringsfigur 6 (punkt -> litra) er slået fra, fordi klassifikationsmodellen ikke giver et tal pr. punkt.
 # Kør fra forkens rod:  C:\Users\johan\miniconda3\envs\pointnext\python.exe examples/regression_classificationmodel/vis_results.py
 #!/usr/bin/env python
@@ -318,7 +318,7 @@ def test_kommando(run_dir):
     # ÆNDRET af Claude 16/12 (Johannes omdøbte examples/regression -> examples/regression_segmenteringmodel):
     # main.py findes nu ved siden af denne fil (var fast 'examples/regression/main.py')
     main_py = Path(__file__).resolve().parent.relative_to(FORK).as_posix() + '/main.py'
-    return [sys.executable, main_py, '--cfg', 'cfgs/regresion_klassifikation/pointnext-s.yaml',  # KLASSIFIKATION 16/12 (cfgs/regresion/)
+    return [sys.executable, main_py, '--cfg', 'cfgs/reg_class/pointnext-s.yaml',  # KLASSIFIKATION 16/12 (cfgs/regresion/)
             'mode=test', '--pretrained_path', kort_ckpt], ckpt
 
 
@@ -488,14 +488,14 @@ def lav_figurer(run_dir, data_root=None, forklaring=False, dele=None):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser('Rapportfigurer for en regressionskørsel')
-    ap.add_argument('--run', default=None, help='kørselsmappe; standard er nyeste i log/regresion_klassifikation')  # KLASSIFIKATION 16/12
+    ap.add_argument('--run', default=None, help='kørselsmappe; standard er nyeste i log/reg_class')  # KLASSIFIKATION 16/12
     ap.add_argument('--data_root', default=None, help='standard: data_root fra kørslens cfg.yaml')
     # NY af Claude 11/12
     ap.add_argument('--test', action='store_true', help='mangler test-csv: kør bedste checkpoint på test først')
     ap.add_argument('--uden_forklaring', action='store_true', help='spring k10-forklaringsfigurerne over')
     ap.add_argument('--dele', type=int, nargs='+', default=None, help='kun disse forklaringsfigurer (1-5)')  # KLASSIFIKATION 16/12 (1-6)
     a = ap.parse_args()
-    run = a.run or max(glob.glob(os.path.join('log', 'regresion_klassifikation', '*', '')), key=os.path.getmtime)  # KLASSIFIKATION 16/12 ('regresion')
+    run = a.run or max(glob.glob(os.path.join('log', 'reg_class', '*', '')), key=os.path.getmtime)  # KLASSIFIKATION 16/12 ('regresion')
     print(f'Kørsel: {run}')
     navn = os.path.basename(os.path.normpath(run))
     if a.test and not any(os.path.exists(os.path.join(run, navn + e)) for e in ('.csv', '_test.csv')):

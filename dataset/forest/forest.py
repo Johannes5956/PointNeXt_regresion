@@ -33,6 +33,9 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
         hoejde_maal (str): NY af Claude 15/12. Hvilken LiDAR-højde max_hoejde_afvig bruger: 'max' (højeste punkt, som før)
             eller 'kronetop' (gennemsnit af højeste punkt i hver 1 x 1 m celle over 2 m; kolonnen afvig_kronetop_m fra s10).
         max_punkter (int): NY. Kun litra med højst så mange rå punkter (før voxel). None = alle.
+        udtynd_andel (float): NY af Claude 17/12 (klassifikationsmodellen, Johannes: "behold 75 %"). Andel af punkterne, der
+            beholdes, trukket tilfældigt fra HELE litraen efter evt. voxel. Train: nye punkter hver gang litraen ses.
+            Val/test: de samme punkter hver gang (fast seed). None = ingen udtynding (som før; segmenteringsmodellen er uændret).
         voxel_size, voxel_max, split, transform, loop, presample, variable, shuffle: som S3DIS.
     """
     def __init__(self,
@@ -40,6 +43,7 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
                  max_hoejde_afvig=None,                       # NY: erstatter test_area; vælger hvilke litra
                  hoejde_maal='max',                           # NY af Claude 15/12: 'max' eller 'kronetop'
                  max_punkter=None,                            # NY
+                 udtynd_andel=None,                           # NY af Claude 17/12: andel tilfældige punkter, der beholdes (None = alle)
                  voxel_size: float = 0.04,
                  voxel_max=None,
                  split: str = 'train',
@@ -57,6 +61,7 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
         self.presample = presample
         self.variable = variable
         self.shuffle = shuffle
+        self.udtynd_andel = udtynd_andel   # NY af Claude 17/12
 
         raw_root = os.path.join(data_root, 'raw')
         self.raw_root = raw_root
@@ -82,7 +87,8 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
         processed_root = os.path.join(
             data_root, f'processed_afvig{max_hoejde_afvig}'
                        f'{"" if hoejde_maal == "max" else "_" + hoejde_maal}'  # NY af Claude 15/12: egen cache for kronetop; 'max' beholder de gamle mapper
-                       f'_pkt{max_punkter}_vox{voxel_size}_rgb-int-rn-nr')
+                       f'_pkt{max_punkter}_vox{voxel_size}_rgb-int-rn-nr'
+                       f'{"" if udtynd_andel is None else f"_andel{udtynd_andel}"}')   # NY af Claude 17/12: egen cache pr. andel; None beholder de gamle mapper
         # NY af Claude 10/12: middel og spredning af intensitet pr. kommune (kun train-litra), gemt i processed-mappen
         self.int_stats = self._intensitet_stats(labels_train, raw_root, processed_root)
         filename = os.path.join(
@@ -99,6 +105,9 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
                 if voxel_size:
                     uniq_idx = voxelize(coord, voxel_size)
                     coord, feat = coord[uniq_idx], feat[uniq_idx]
+                if udtynd_andel is not None:   # NY af Claude 17/12: faste punkter til val (np.random.seed(0) ovenfor)
+                    keep = np.random.choice(len(coord), max(1, int(len(coord) * udtynd_andel)), replace=False)
+                    coord, feat = coord[keep], feat[keep]
                 cdata = np.hstack((coord, feat))
                 self.data.append(cdata)
             npoints = np.array([len(data) for data in self.data])
@@ -131,6 +140,10 @@ class ForestRegression(Dataset):                              # ÆNDRET: var S3D
             coord, feat, _ = crop_pc(
                 coord, feat, dummy, self.split, self.voxel_size, self.voxel_max,
                 downsample=not self.presample, variable=self.variable, shuffle=self.shuffle)
+            if self.udtynd_andel is not None:   # NY af Claude 17/12: tilfældig andel af hele litraen
+                rng = np.random if self.split == 'train' else np.random.default_rng(int(data_idx))   # train: nye hver gang; test: faste
+                keep = rng.choice(len(coord), max(1, int(len(coord) * self.udtynd_andel)), replace=False)
+                coord, feat = coord[keep], feat[keep]
         label = self.targets[data_idx:data_idx + 1]                      # ÆNDRET: vedmasse for litraen, form (1,)
         # ÆNDRET af Claude 10/12 kl. 18: slutningen er igen som S3DIS (før: ModelNet-slutning med x = pos (+ heights)).
         # x = rgb, intensitet, returnummer, antal returer (6). heights lægges til som i S3DIS -> 7 kanaler med feature_keys x,heights.

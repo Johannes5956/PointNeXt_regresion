@@ -1,0 +1,43 @@
+# ÆNDRET af Claude 18/12 (FileNotFoundError ved start): mappen hed cfgs/regresion_klassifikation. Mappenavnet bliver log-mappe og del af
+# kørselsnavnet (3 gange i stien), så log-/checkpoint-stien blev 275 tegn > Windows' grænse på 260. Nu cfgs/reg_class (samme længde som regresion).
+# Johannes' ordrette kopi af cfgs/modelnet40ply2048/pointnext-s.yaml (17/12). Linjer markeret ÆNDRET af Claude 17/12.
+# GFLOPs  GMACs   Params.(M)
+#  1.64    0.81    1.374
+
+# C=64
+# GFLOPs  GMACs   Params.(M)
+#  6.49    3.23    4.523
+# Throughput (ins./s): 2032.9397323777052
+
+model:
+  NAME: BaseCls
+  encoder_args:
+    NAME: PointNextEncoder
+    blocks: [1, 1, 1, 1, 1, 1]
+    strides: [1, 4, 4, 4, 4, 1]  # ÆNDRET af Claude 17/12 ([1, 2, 2, 2, 2, 1]): 1/4 pr. lag som segmenteringsmodellen; med 2 bliver store litra for tunge. Sidste 1 = hele litraen samles
+    width: 32
+    in_channels: 7  # ÆNDRET af Claude 17/12 (3): 7 features (feature_keys x,heights)
+    radius: 2.5  # ÆNDRET af Claude 17/12 (0.15): meter, som segmenteringsmodellen (ModelNet er skaleret til enhedskugle)
+    radius_scaling: 2  # ÆNDRET af Claude 17/12 (1.5): 2,5 / 5 / 10 / 20 m som segmenteringsmodellen
+    sa_layers: 2
+    sa_use_res: True
+    nsample: 32
+    expansion: 4
+    aggr_args:
+      feature_type: 'dp_fj'
+      reduction: 'max'
+    group_args:
+      NAME: 'ballquery'
+      normalize_dp: True
+    conv_args:
+      order: conv-norm-act
+    act_args:
+      act: 'relu'
+    norm_args:
+      norm: 'ln'  # ÆNDRET af Claude 17/12 (bn): batch 1, som segmenteringsmodellen
+  cls_args: 
+    NAME: ClsHead
+    num_classes: 1  # ÆNDRET af Claude 17/12 (40): ét tal pr. litra
+    mlps: [512, 256]
+    norm_args: null  # ÆNDRET af Claude 17/12 (norm: 'bn1d'): BatchNorm fejler med batch 1; 'ln' bliver LayerNorm1d, som kræver [B, C, N], men hovedet får [B, C]
+    #  norm: 'bn1d'

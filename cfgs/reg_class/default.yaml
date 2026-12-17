@@ -1,0 +1,92 @@
+# ÆNDRET af Claude 18/12 (FileNotFoundError ved start): mappen hed cfgs/regresion_klassifikation. Mappenavnet bliver log-mappe og del af
+# kørselsnavnet (3 gange i stien), så log-/checkpoint-stien blev 275 tegn > Windows' grænse på 260. Nu cfgs/reg_class (samme længde som regresion).
+# Johannes' ordrette kopi af cfgs/modelnet40ply2048/default.yaml (17/12). Linjer markeret ÆNDRET/NY/TJEK af Claude 17/12.
+# Træningsværdier sat som cfgs/regresion/default.yaml, så modellen kan sammenlignes med segmenteringsmodellen.
+# Dataset Related
+num_points: 1024  # number of poins actually used in training and evaluation   # TJEK af Claude 17/12: bruges IKKE (main.py er segmenteringsmodellens; forest.py læser den ikke). Antal punkter styres af udtynd_andel
+dataset:
+  common:
+    NAME: ForestRegression  # ÆNDRET af Claude 17/12 (ModelNet40Ply2048): vores datasæt (dataset/forest/forest.py)
+    # data_dir: './data/ModelNet40Ply2048'  # ÆNDRET af Claude 17/12: forest.py hedder nøglen data_root (se næste linje)
+    data_root: data/lidar/lidarraa   # NY af Claude 17/12: som cfgs/regresion/default.yaml
+    voxel_size: null   # NY af Claude 17/12 (Johannes: "den skal ikke have voxel"): ingen voxel, rå punkter
+    udtynd_andel: 0.70   # ÆNDRET af Claude 17/12 kl. 11.45 (0.75, Johannes: "jeg vil gerne forsøge med 70%"). NY af Claude 17/12: 75 % tilfældige punkter fra hele litraen; train nye hver gang, val/test faste. null = alle punkter
+    max_hoejde_afvig: 2.5   # NY af Claude 17/12: som cfgs/regresion/default.yaml (|kronetop - tabelhøjde| < 2,5 m)
+    hoejde_maal: kronetop   # NY af Claude 17/12: som cfgs/regresion/default.yaml
+    max_punkter: 1000000   # NY af Claude 17/12: som cfgs/regresion/default.yaml (rå punkter før udtynding). TJEK: løber GPU'en tør, så sæt den ned
+  train:
+    split: train
+    num_points: 1024  # in training, use sampled 1024 points for data augmentation.    # TJEK af Claude 17/12: bruges ikke (forest.py ignorerer den)
+    voxel_max: null   # NY af Claude 17/12: ingen udsnit, hele litraen
+    loop: 2   # NY af Claude 17/12: som cfgs/regresion/default.yaml (hver train-litra ses 2 gange pr. epoke)
+    presample: False   # NY af Claude 17/12: som S3DIS/segmenteringsmodellen (punkter trækkes ved hver visning)
+  val:
+    split: val  # ÆNDRET af Claude 17/12 (test): vi har et separat val-split (låst split i labels.csv)
+    voxel_max: null   # NY af Claude 17/12
+    presample: True   # NY af Claude 17/12: som segmenteringsmodellen (val gemmes i cache med faste punkter)
+    num_points: 1024  # TJEK af Claude 17/12: bruges ikke. in testing, use uniformly pre-sampled 1024 points for evaluation (following https://github.com/lulutang0608/Point-BERT) 
+
+  test:   # NY af Claude 17/12: main.py kører test-sættet til sidst (som segmenteringsmodellen)
+    split: test
+    voxel_max: null
+    presample: False
+
+feature_keys: x,heights  # ÆNDRET af Claude 17/12 (pos): rgb, intensitet, returnummer, antal returer + højde = 7 kanaler (som segmenteringsmodellen)
+
+datatransforms:
+  train: [PointsToTensor, PointCloudXYZAlign, PointCloudRotation, PointCloudJitter, ChromaticNormalize]  # ÆNDRET af Claude 17/12 ([PointsToTensor, PointCloudScaleAndTranslate]): som segmenteringsmodellen; skalering ændrer træernes størrelse
+  vote: [ChromaticDropGPU]  # ÆNDRET af Claude 17/12 ([PointCloudScaleAndTranslate]): som segmenteringsmodellen (bruges kun med use_voting)
+  val: [PointsToTensor, PointCloudXYZAlign, ChromaticNormalize]  # ÆNDRET af Claude 17/12 ([PointsToTensor])
+  kwargs:
+    shift: [0.2, 0.2, 0.2]   # TJEK af Claude 17/12: bruges ikke længere (PointCloudScaleAndTranslate er fjernet)
+    gravity_dim: 2   # NY af Claude 17/12: til PointCloudXYZAlign (z er lodret)
+    angle: [0, 0, 1]   # NY af Claude 17/12: PointCloudRotation kun om lodret akse
+    jitter_sigma: 0.005   # NY af Claude 17/12: PointCloudJitter
+    jitter_clip: 0.02   # NY af Claude 17/12
+batch_size: 1  # ÆNDRET af Claude 17/12 (32): én litra pr. skridt; litra har forskelligt antal punkter
+dataloader:
+  num_workers: 6
+
+num_classes: 1  # ÆNDRET af Claude 17/12 (40): ét tal pr. litra (vedmasse)
+# ---------------------------------------------------------------------------- #
+# Training cfgs
+# ---------------------------------------------------------------------------- #
+# training receipe borrowed from: https://github.com/yanx27/Pointnet_Pointnet2_pytorch
+
+# ---------------------------------------------------------------------------- #
+# Training cfgs
+# ---------------------------------------------------------------------------- #
+# this one is better. 
+sched: cosine
+epochs: 5  # ÆNDRET af Claude 17/12 (600): som cfgs/regresion/default.yaml
+warmup_epochs: 0
+min_lr: 1.0e-5  # ÆNDRET af Claude 17/12 (null): som cfgs/regresion/default.yaml
+
+# Training parameters
+lr: 0.0005  # ÆNDRET af Claude 17/12 (0.001): som cfgs/regresion/default.yaml (batch 1)
+optimizer:
+ NAME: 'adamw'
+ weight_decay: 1.0e-4  # ÆNDRET af Claude 17/12 (0.05): som cfgs/regresion/default.yaml
+
+grad_norm_clip: 10  # ÆNDRET af Claude 17/12 (1): som cfgs/regresion/default.yaml
+
+criterion_args:
+  NAME: SmoothL1Loss  # ÆNDRET af Claude 17/12 (SmoothCrossEntropy): regression, som segmenteringsmodellen
+  label_smoothing: 0.2   # TJEK af Claude 17/12: ignoreres af SmoothL1Loss (se main.py)
+
+# ---------------------------------------------------------------------------- #
+# io and misc
+# ---------------------------------------------------------------------------- #
+log_dir: 'modelnet40'
+print_freq: 10
+val_freq: 1
+
+# ----------------- Model related
+val_batch_size: 1  # ÆNDRET af Claude 17/12 (64): én litra ad gangen
+fortsaet_fra: null   # NY af Claude 17/12: pause og fortsæt som i segmenteringsmodellen (null = ny kørsel; ellers kørselsmappen i log/reg_class/)
+pretrained_path: null 
+
+wandb:
+  project: PointNeXt-ModelNet40Ply2048
+
+seed: null

@@ -7,7 +7,7 @@ dataset:
     voxel_size: 0.5   # ÆNDRET af Claude 15/12 kl. 19 (1.0, Johannes: "hvad nu hvis man sætter voxel ned på 0.5" + korte testforsøg): flere punkter pr. litra; færre litra end i morges (kronetop-filter), så det kan nås. Før: 1.0 kl. 9.30 (0.8, Johannes: "vi holder os bare til voxel 1"). Før: 0.8 ÆNDRET af Claude 15/12 kl. 9.20 (0.5, Johannes): 0.5 kunne ikke nå at blive færdig med 1237 litra. Før: 0.5 ÆNDRET af Claude 15/12 kl. 9.15 (1.0, Johannes: "jeg vil gerne have voxel 0.5"): flere punkter pr. litra. Før: 1.0 ÆNDRET af Claude 15/12 (0.8, Johannes' OK): tilbage til log 2 (bedste kørsel, val R² 0.49). Tidligere ÆNDRET 10/12 (0.5; S3DIS 0.04)
     max_hoejde_afvig: 2.5   # kun litra med |højeste LiDAR-punkt - tabelhøjde| < 2,5 m
     hoejde_maal: kronetop   #: max_hoejde_afvig måles på kronetoppen (gennemsnit af højeste punkt i hver 1 x 1 m celle over 2 m) i stedet for højeste punkt ('max')
-    max_punkter: 1500000     # kun litra med højst 1.500.000 rå punkter (før voxel)
+    max_punkter: 1000000     # ÆNDRET af Claude 16/12 kl. 23.40 (1000000, Johannes: "jeg prøver igen"): log 9 løb tør for GPU-hukommelse i epoke 2 ved voxel 0.5; fjerner de største ca. 10 % (684 -> 617 litra; 452/82/83). kun litra med højst så mange rå punkter (før voxel)
   train:
     split: train
     voxel_max: null  # var før 24000 kan justeres på
