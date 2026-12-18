@@ -2,15 +2,15 @@
 # coding: utf-8
 # ÆNDRET af Claude 10/12: Johannes' kopi af examples/segmentation/vis_results.py.
 # Originalen åbner S3DIS-.obj-filer fra en visualization-mappe og viser dem i 3D (vis_multi_points).
-# Til regression laver filen i stedet rapportfigurer og en nøgletalstabel ud fra en kørsel i log/regresion/.
+# Til regression laver filen i stedet rapportfigurer og en nøgletalstabel ud fra en kørsel i log/reg_seg/.
 # Loggen bliver som før. Figurerne kommer oveni, i data/figurer/<kørsel>/ (ÆNDRET 11/12, var <run-mappe>/figurer/).
 #
 # Kør fra forkens rod:   python examples/regression_segmenteringmodel/vis_results.py                 (nyeste kørsel)
-#                        python examples/regression_segmenteringmodel/vis_results.py --run log/regresion/<kørsel>
+#                        python examples/regression_segmenteringmodel/vis_results.py --run log/reg_seg/<kørsel>
 # main.py kalder også lav_figurer(cfg.run_dir) automatisk til sidst.
 #
 # NY af Claude 11/12 (Johannes: "én py jeg bare kan køre efter hvert run, så jeg får alle mine grafer og figurer"):
-#   Kør i conda-miljøet pointnext fra forkens rod (nyeste kørsel i log/regresion, også en afbrudt):
+#   Kør i conda-miljøet pointnext fra forkens rod (nyeste kørsel i log/reg_seg, også en afbrudt):
 #       C:\Users\johan\miniconda3\envs\pointnext\python.exe examples/regression_segmenteringmodel/vis_results.py
 #   ÆNDRET 11/12 (Johannes): output i forkens data/figurer/ (data/ er gitignored), ikke i log-mappen:
 #     data/figurer/<kørsel>/            kørslens figurer og tabeller (nedenfor)
@@ -313,7 +313,7 @@ def test_kommando(run_dir):
     # ÆNDRET af Claude 16/12 (Johannes omdøbte examples/regression -> examples/regression_segmenteringmodel):
     # main.py findes nu ved siden af denne fil (var fast 'examples/regression/main.py')
     main_py = Path(__file__).resolve().parent.relative_to(FORK).as_posix() + '/main.py'
-    return [sys.executable, main_py, '--cfg', 'cfgs/regresion/pointnext-s.yaml',
+    return [sys.executable, main_py, '--cfg', 'cfgs/reg_seg/pointnext-s.yaml',
             'mode=test', '--pretrained_path', kort_ckpt], ckpt
 
 
@@ -323,7 +323,7 @@ def koer_test(run_dir):
     bliver stien over Windows' grænse på 260 tegn (FileNotFoundError i setup_logger_dist). Derfor kopieres
     bedste checkpoint til den korte mappe log/vt/checkpoint/, testen køres der, og vt_test.csv + loggen flyttes
     bagefter ind i kørslen som <kørsel>_test.csv og <kørsel>_test.log. main.py er ikke ændret.
-    Bruger den NUVÆRENDE cfgs/regresion/pointnext-s.yaml (skal passe til kørslens model)."""
+    Bruger den NUVÆRENDE cfgs/reg_seg/pointnext-s.yaml (skal passe til kørslens model)."""
     kmd, ckpt = test_kommando(run_dir)
     if not os.path.exists(ckpt):
         print(f'Intet bedste checkpoint ({ckpt}); kan ikke køre test.')
@@ -483,14 +483,14 @@ def lav_figurer(run_dir, data_root=None, forklaring=False, dele=None):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser('Rapportfigurer for en regressionskørsel')
-    ap.add_argument('--run', default=None, help='kørselsmappe; standard er nyeste i log/regresion')
+    ap.add_argument('--run', default=None, help='kørselsmappe; standard er nyeste i log/reg_seg')
     ap.add_argument('--data_root', default=None, help='standard: data_root fra kørslens cfg.yaml')
     # NY af Claude 11/12
     ap.add_argument('--test', action='store_true', help='mangler test-csv: kør bedste checkpoint på test først')
     ap.add_argument('--uden_forklaring', action='store_true', help='spring k10-forklaringsfigurerne over')
     ap.add_argument('--dele', type=int, nargs='+', default=None, help='kun disse forklaringsfigurer (1-6)')
     a = ap.parse_args()
-    run = a.run or max(glob.glob(os.path.join('log', 'regresion', '*', '')), key=os.path.getmtime)
+    run = a.run or max(glob.glob(os.path.join('log', 'reg_seg', '*', '')), key=os.path.getmtime)
     print(f'Kørsel: {run}')
     navn = os.path.basename(os.path.normpath(run))
     if a.test and not any(os.path.exists(os.path.join(run, navn + e)) for e in ('.csv', '_test.csv')):

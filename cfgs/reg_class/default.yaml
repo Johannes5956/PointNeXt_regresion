@@ -18,7 +18,7 @@ dataset:
     split: train
     num_points: 1024  # in training, use sampled 1024 points for data augmentation.    # TJEK af Claude 17/12: bruges ikke (forest.py ignorerer den)
     voxel_max: null   # NY af Claude 17/12: ingen udsnit, hele litraen
-    loop: 2   # NY af Claude 17/12: som cfgs/regresion/default.yaml (hver train-litra ses 2 gange pr. epoke)
+    loop: 4   # NY af Claude 17/12: som cfgs/regresion/default.yaml (hver train-litra ses 2 gange pr. epoke)
     presample: False   # NY af Claude 17/12: som S3DIS/segmenteringsmodellen (punkter trækkes ved hver visning)
   val:
     split: val  # ÆNDRET af Claude 17/12 (test): vi har et separat val-split (låst split i labels.csv)

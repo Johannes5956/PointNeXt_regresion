@@ -69,7 +69,7 @@ def vedmasse_standardisering(cfg, train_targets=None):
 
 
 # NY af Claude 16/12 (Johannes: "kan man gøre så at jeg kan pause den og fortsætte den igen senere?"):
-# fortsaet_fra i yaml (default.yaml) = stien til en kørselsmappe i log/regresion/. Så skriver kørslen videre i den mappe
+# fortsaet_fra i yaml (default.yaml) = stien til en kørselsmappe i log/reg_seg/. Så skriver kørslen videre i den mappe
 # (samme log, samme checkpoint-navne) og starter fra epoken efter den sidst gemte (ckpt_latest gemmes efter hver epoke).
 # Bruges i stedet for openpoints' mode=resume, som kræver kommandolinje-argumenter, starter bedste val forfra
 # og laver et nyt, langt lognavn (Windows' grænse på 260 tegn).

@@ -5,11 +5,11 @@ SPLM3_projekt/src/kontrol/k09_litra_gpkg.py).
 
 Læser (ændres ikke):
     data/lidar/lidarraa/labels.csv          de eksporterede litra og deres låste split (laves af SPLM3's s10)
-    cfgs/regresion/default.yaml             max_hoejde_afvig og max_punkter, så udvalget er PRÆCIS det samme
+    cfgs/reg_seg/default.yaml             max_hoejde_afvig og max_punkter, så udvalget er PRÆCIS det samme
                                             som i dataset/forest/forest.py (anden yaml: --cfg)
     <SPLM3_projekt>/02data/dataset_raa/labels.gpkg   polygonerne (EPSG:25832). Stien kan ændres med
                                             miljøvariablen SPLM3_PROJEKT.
-    log/regresion/**/<run>.csv              (valgfri) sand og forudsagt vedmasse pr. test-litra, som
+    log/reg_seg/**/<run>.csv              (valgfri) sand og forudsagt vedmasse pr. test-litra, som
                                             examples/regression/main.py skriver efter træning. Den nyeste
                                             bruges, eller en bestemt fil med --pred.
 
@@ -22,8 +22,8 @@ Skriver:
     I QGIS: Egenskaber -> Symbologi -> Kategoriseret -> kolonne "split".
 
 Kør fra forkens rod:
-    python examples/regression/litra_gpkg.py
-    python examples/regression/litra_gpkg.py --pred log/regresion/<kørsel>/<kørsel>.csv
+    python examples/regression_segmenteringmodel/litra_gpkg.py
+    python examples/regression_segmenteringmodel/litra_gpkg.py --pred log/reg_seg/<kørsel>/<kørsel>.csv
 """
 import argparse
 import os
@@ -53,7 +53,7 @@ def udvalg(lab, cfg):
 
 def forudsigelser(sti):
     """Sand og forudsagt vedmasse fra main.py's csv (nyeste, hvis ingen sti gives). None hvis ingen."""
-    filer = [Path(sti)] if sti else sorted((ROD / "log" / "regresion").glob("**/*.csv"),
+    filer = [Path(sti)] if sti else sorted((ROD / "log" / "reg_seg").glob("**/*.csv"),
                                            key=lambda p: p.stat().st_mtime, reverse=True)
     for f in filer:
         d = pd.read_csv(f)
@@ -67,8 +67,8 @@ def forudsigelser(sti):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--cfg", default=str(ROD / "cfgs" / "regresion" / "default.yaml"))
-    p.add_argument("--pred", default=None, help="csv fra main.py (standard: nyeste i log/regresion)")
+    p.add_argument("--cfg", default=str(ROD / "cfgs" / "reg_seg" / "default.yaml"))
+    p.add_argument("--pred", default=None, help="csv fra main.py (standard: nyeste i log/reg_seg)")
     args = p.parse_args()
 
     data_root = ROD / "data" / "lidar" / "lidarraa"

@@ -52,7 +52,7 @@ datatransforms:
 val_fn: validate
 ignore_index: null 
 epochs: 5 # mindre epochs og flere loops   # ÆNDRET af Claude 15/12 kl. 20 (10, Johannes valgte "kun voxel ændres" til natkørsel; loop 2 x 5 epoker ≈ 5000 skridt; bedste val kom i epoke 1 i log 7). Før: 10 ÆNDRET af Claude 15/12 kl. 9.25 (14, Johannes: "20 timer er vel for meget"). Før: 14 ÆNDRET af Claude 15/12 kl. 9.20 (6, Johannes: "med de epoker jeg siger"). Før: 6 ÆNDRET af Claude 15/12 (20, Johannes): kørslen skal kunne nå at blive færdig på en nat (ca. 76 min pr. epoke ved loop 8 og voxel 0.8; voxel 1.0 er hurtigere)
-fortsaet_fra: null   # NY af Claude 16/12 (Johannes: pause og fortsæt). null = ny kørsel. Fortsæt en pauset kørsel: skriv dens mappe, fx log/regresion/regresion-train-...-xxxx (den fortsætter fra epoken efter den sidst gemte). Husk at sætte null igen bagefter.
+fortsaet_fra: null   # NY af Claude 16/12 (Johannes: pause og fortsæt). null = ny kørsel. Fortsæt en pauset kørsel: skriv dens mappe, fx log/reg_seg/reg_seg-train-...-xxxx (den fortsætter fra epoken efter den sidst gemte). Husk at sætte null igen bagefter.
 
 cls_weighed_loss: False
 

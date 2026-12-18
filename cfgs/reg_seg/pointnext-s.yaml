@@ -1,5 +1,5 @@
 # Kopi 1:1 af cfgs/s3dis/pointnext-s.yaml (lavet af Claude 10/12 efter Johannes' ønske). Kun linjer markeret ÆNDRET er ændret.
-# Indlæses oven på cfgs/default.yaml og cfgs/regresion/default.yaml (EasyConfig, recursive).
+# Indlæses oven på cfgs/default.yaml og cfgs/reg_seg/default.yaml (EasyConfig, recursive).
 # Model Information
 # GFLOPs  GMACs   Params.(M)
 #  3.64    1.79    0.792
