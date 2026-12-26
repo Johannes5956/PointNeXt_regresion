@@ -1,0 +1,23 @@
+# Indstillinger til random forest (examples/RF_model/main.py). Lavet af Claude 25/12.
+# Kør fra forkens rod:  python examples/RF_model/main.py
+
+# ---- Data: samme som cfgs/reg_seg/default.yaml ----
+dataset:
+  data_root: data/lidar/lidarraa
+  voxel_size: 0.5            # som segmenteringsmodellen
+  hoejde_maal: kronetop      # som de andre modeller
+  max_punkter: 1000000       # som de andre modeller
+  max_hoejde_afvig: [2.5]    # ÆNDRET af Claude 25/12 ([2.5, 3, 4], Johannes: kun 2,5 m). Flere filtre giver én model pr. filter
+
+# ---- Random forest ----
+model:
+  n_estimators: 500          # antal træer
+  max_features: 0.33         # andel af features, hvert split må vælge imellem (en tredjedel er standardrådet til regression)
+  min_samples_leaf: [1, 3, 5, 10]   # mindste antal litra i et blad; den med lavest val-RMSE vælges
+  n_jobs: -1                 # antal CPU-kerner (-1 = alle)
+
+seed: 0                      # samme tal giver samme resultat hver gang
+
+# ---- Output ----
+resultater: data/figurer/RF
+sammenlign_med: [log/regresion, log/reg_seg, log/reg_class]   # her findes de andre modellers test-csv til sammenligning.md

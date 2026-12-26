@@ -58,12 +58,12 @@ num_classes: 1  # ÆNDRET af Claude 17/12 (40): ét tal pr. litra (vedmasse)
 # ---------------------------------------------------------------------------- #
 # this one is better. 
 sched: cosine
-epochs: 5  # ÆNDRET af Claude 17/12 (600): som cfgs/regresion/default.yaml
+epochs: 8   # ÆNDRET af Claude 26/12 (5, Johannes: "flere epoker"): 8 x loop 4 = 32 visninger af hver litra; segmentering 15 x loop 2 = 30. Før: 5  # ÆNDRET af Claude 17/12 (600): som cfgs/regresion/default.yaml
 warmup_epochs: 0
 min_lr: 1.0e-5  # ÆNDRET af Claude 17/12 (null): som cfgs/regresion/default.yaml
 
 # Training parameters
-lr: 0.0005  # ÆNDRET af Claude 17/12 (0.001): som cfgs/regresion/default.yaml (batch 1)
+lr: 0.0001   # ÆNDRET af Claude 26/12 (0.0005): som cfgs/reg_seg/default.yaml; sidst lærte modellen først noget, da lr var faldet under 0.0002. Før: 0.0005  # ÆNDRET af Claude 17/12 (0.001): som cfgs/regresion/default.yaml (batch 1)
 optimizer:
  NAME: 'adamw'
  weight_decay: 1.0e-4  # ÆNDRET af Claude 17/12 (0.05): som cfgs/regresion/default.yaml
